@@ -1,0 +1,124 @@
+name: Build & Release
+
+# 只在推送 v* tag 时发布正式版；普通 push 不动 Release。
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # checkout main 而不是 tag 的 detached HEAD，最后一步才能 push update.json。
+      # fetch-depth: 0 取全历史与全部 tag，用于生成两版之间的变更列表。
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Read version from module.prop
+        id: ver
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          VER=$(sed -n 's/^version=//p' module.prop | head -n 1 | tr -d ' \r')
+          VCODE=$(sed -n 's/^versionCode=//p' module.prop | head -n 1 | tr -d ' \r')
+          case "$VCODE" in ''|*[!0-9]*) echo "versionCode 不是数字: $VCODE" >&2; exit 1 ;; esac
+          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
+          printf 'ver=%s\n' "$VER" >> "$GITHUB_OUTPUT"
+          printf 'vcode=%s\n' "$VCODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG ver=$VER vcode=$VCODE"
+
+      - name: Build release notes
+        shell: bash
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          PREV=$(git tag --sort=-v:refname | grep -v -x "$TAG" | head -n 1 || true)
+          {
+            echo "## 深度睡眠 $TAG"
+            echo
+            if [ -n "$PREV" ]; then
+              echo "自 \`$PREV\` 以来的变更："
+            else
+              echo "首个版本。"
+            fi
+            echo
+            if [ -n "$PREV" ]; then
+              git log --no-merges --pretty=format:'- %s' "$PREV..$TAG" | head -n 60
+            else
+              git log --no-merges --pretty=format:'- %s' "$TAG" | head -n 60
+            fi
+            echo
+            echo
+            echo "---"
+            echo
+            echo "下载下方 **deep-sleep-$TAG.zip**，在 KernelSU / Magisk / APatch 模块页「从本地安装」。"
+            echo
+            echo "本版本只含深度睡眠，不修改 CPU/GPU 频率，不碰系统调度。"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Package module zip
+        shell: bash
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          ZIP="deep-sleep-${TAG}.zip"
+          rm -f "$ZIP"
+          # 只打可安装模块需要的文件；src/（台架）、.github/、update.json 不进包。
+          zip -q -r "$ZIP" \
+            module.prop \
+            META-INF \
+            service.sh \
+            post-fs-data.sh \
+            customize.sh \
+            uninstall.sh \
+            action.sh \
+            scripts \
+            webroot \
+            README.md \
+            LICENSE
+          echo "打包完成：$ZIP ($(wc -c < "$ZIP") bytes)"
+          unzip -l "$ZIP"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: 深度睡眠 ${{ steps.ver.outputs.ver }}
+          body_path: release-notes.md
+          files: deep-sleep-${{ steps.ver.outputs.tag }}.zip
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+
+      - name: Update update.json
+        shell: bash
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.ver }}"
+          VCODE="${{ steps.ver.outputs.vcode }}"
+          ZIP="deep-sleep-${TAG}.zip"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${ZIP}"
+          cat > update.json <<EOF
+          {
+            "version": "${VER}",
+            "versionCode": ${VCODE},
+            "zipUrl": "${URL}",
+            "changelog": "https://github.com/${{ github.repository }}/releases/tag/${TAG}",
+            "homepage": "https://github.com/${{ github.repository }}"
+          }
+          EOF
+          cat update.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          if git diff --cached --quiet; then
+            echo "update.json 无变化，跳过提交"
+          else
+            git commit -m "chore: update.json for ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi

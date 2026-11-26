@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-style="glass">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>深度睡眠</title>
+<style>
+:root{
+  --bg:#e9edf3; --card:#e9edf3; --fg:#39414f; --mut:#5d6879;
+  --acc:#3f5f96; --ok:#1f7355; --warn:#8a5c14; --err:#9c3b36;
+  --lt:#ffffff; --sh:#c4cbd7; --r:18px;
+  --up:-6px -6px 14px var(--lt), 6px 6px 15px var(--sh);
+  --up-sm:-3px -3px 8px var(--lt), 3px 3px 8px var(--sh);
+  --in:inset -4px -4px 9px var(--lt), inset 4px 4px 10px var(--sh);
+  --in-sm:inset -2px -2px 5px var(--lt), inset 2px 2px 6px var(--sh);
+  --ok-wash:linear-gradient(90deg,rgba(31,115,85,.16),rgba(31,115,85,0) 62%);
+  --err-wash:linear-gradient(90deg,rgba(156,59,54,.14),rgba(156,59,54,0) 62%);
+}
+:root[data-theme=dark]{
+  --bg:#22262e; --card:#22262e; --fg:#dfe4ed; --mut:#939eb2;
+  --acc:#7ea6e6; --ok:#4bc79a; --warn:#e0a742; --err:#e8736b;
+  --lt:#2e3543; --sh:#14181f;
+  --ok-wash:linear-gradient(90deg,rgba(75,199,154,.17),rgba(75,199,154,0) 62%);
+  --err-wash:linear-gradient(90deg,rgba(232,115,107,.14),rgba(232,115,107,0) 62%);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html:not([data-theme]) body{visibility:hidden;animation:show .01s 4s forwards}
+@keyframes show{to{visibility:visible}}
+body{background:var(--bg);color:var(--fg);
+  -webkit-text-size-adjust:100%;
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  padding:0 0 32px}
+.wrap{max-width:680px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;padding:18px 4px 16px}
+h1{font-size:20px;font-weight:700;flex:1}
+.sub{font-size:12px;color:var(--mut);margin-top:2px}
+.tsw{flex:none;display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--card);box-shadow:var(--in-sm)}
+.tsw button{width:34px;height:30px;border:0;border-radius:9px;background:transparent;color:var(--mut);font-size:14px}
+.tsw button.on{color:var(--acc);background:var(--card);box-shadow:var(--up-sm)}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--up);
+  padding:17px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:650;margin-bottom:6px}
+.hint{font-size:12px;color:var(--mut);line-height:1.6;margin-bottom:12px}
+.hero{background:var(--card);border-radius:var(--r);box-shadow:var(--up);
+  overflow:hidden;margin-bottom:18px}
+.status{padding:16px 18px;font-size:16px;font-weight:680;display:flex;align-items:center;gap:10px}
+.status.on{background:var(--ok-wash);color:var(--ok)}
+.status.off{background:var(--err-wash);color:var(--err)}
+.status .dot{width:10px;height:10px;border-radius:50%;background:currentColor}
+.hero-body{padding:0 18px 18px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;
+  border-top:1px solid rgba(128,128,128,.18)}
+.row:first-child{border-top:0}
+.row .lbl{flex:1;min-width:0}
+.row .lbl b{font-size:14px;display:block}
+.row .lbl span{font-size:11.5px;color:var(--mut);line-height:1.5;display:block}
+button.btn{border:0;border-radius:11px;padding:9px 16px;background:var(--card);
+  color:var(--acc);font-size:13px;font-weight:650;box-shadow:var(--up-sm);cursor:pointer}
+button.btn:active{box-shadow:var(--in-sm)}
+button.btn.on{color:var(--ok)}
+button.btn.warn{color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+.kv{background:var(--card);box-shadow:var(--in-sm);border-radius:12px;padding:10px;text-align:center}
+.kv .k{font-size:10.5px;color:var(--mut)}
+.kv .v{font-size:15px;font-weight:700;margin-top:2px;word-break:break-all}
+.searchrow{display:flex;gap:8px;margin-bottom:10px}
+input{flex:1;min-width:0;border:0;border-radius:11px;padding:10px 12px;
+  background:var(--card);box-shadow:var(--in-sm);color:var(--fg);font-size:13px;outline:none}
+.results{max-height:170px;overflow:auto;margin:8px 0}
+.results div{padding:8px 10px;border-radius:9px;font-size:12.5px;cursor:pointer;
+  display:flex;justify-content:space-between;gap:8px}
+.results div:hover{box-shadow:var(--in-sm)}
+.results .p{word-break:break-all}
+.results .a{color:var(--acc);flex:none}
+.white-list{margin-top:10px}
+.witem{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;
+  box-shadow:var(--up-sm);margin-bottom:8px;font-size:12.5px}
+.witem .p{flex:1;word-break:break-all}
+.witem button{border:0;background:transparent;color:var(--err);font-size:12px;cursor:pointer}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1}
+.tabs button.on{color:var(--ok)}
+pre{background:var(--card);box-shadow:var(--in);border-radius:12px;padding:12px;
+  font:11.5px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;
+  word-break:break-all;max-height:360px;overflow:auto;color:var(--mut)}
+#dead{background:var(--card);border-radius:12px;padding:14px;margin-bottom:16px;
+  box-shadow:var(--up);color:var(--err);font-size:13px}
+#dead[hidden]{display:none}
+.foot{font-size:11px;color:var(--mut);text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="flex:1"><h1>深度睡眠</h1><div class="sub">熄屏后按 Doze 收口 · 不碰 CPU/GPU 频率</div></div>
+    <div class="tsw"><button id="light" title="浅色">☀</button><button id="dark" title="深色">☾</button></div>
+  </header>
+
+  <div id="dead" hidden></div>
+
+  <section class="hero">
+    <div id="status" class="status"><span class="dot"></span><span id="statusText">读取中…</span></div>
+    <div class="hero-body">
+      <div class="row">
+        <div class="lbl"><b>自动深度睡眠</b>
+          <span>熄屏满 60 秒进入 Doze；亮屏或插电立即退出</span></div>
+        <button id="toggle" class="btn">读取中</button>
+      </div>
+      <div class="grid">
+        <div class="kv"><div class="k">守护进程</div><div class="v" id="kvAlive">-</div></div>
+        <div class="kv"><div class="k">当前状态</div><div class="v" id="kvActive">-</div></div>
+        <div class="kv"><div class="k">当次唤醒</div><div class="v" id="kvWakes">-</div></div>
+        <div class="kv"><div class="k">累计唤醒</div><div class="v" id="kvTotal">-</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>永久豁免名单</h2>
+    <div class="hint">名单里的应用深睡时仍可被唤醒。默认已加入本机已安装的通讯/健康类应用，可自行增删。</div>
+    <div class="searchrow">
+      <input id="appq" placeholder="输入包名搜索，或留空看已安装应用">
+      <button id="search" class="btn">搜索</button>
+    </div>
+    <div class="results" id="results"></div>
+    <div class="white-list" id="whiteList"></div>
+  </section>
+
+  <section class="card">
+    <h2>日志</h2>
+    <div class="hint">只保留两路：关键（启动与看门狗）和深睡（进出、加白、异常）。</div>
+    <div class="tabs">
+      <button class="on" data-src="service">关键</button>
+      <button data-src="sleep">深睡</button>
+      <button data-src="all">全部</button>
+    </div>
+    <pre id="log">读取中…</pre>
+  </section>
+
+  <section class="card">
+    <h2>维护</h2>
+    <div class="row"><div class="lbl"><b>暂停 / 恢复</b>
+      <span>暂停时深睡守护退出并还原系统状态，看门狗也不再拉起</span></div>
+      <button id="pause" class="btn warn">暂停</button></div>
+    <div class="row"><div class="lbl"><b>安全模式</b>
+      <span>连续快速重启会自动进入；退出后重新拉起深睡</span></div>
+      <button id="safeoff" class="btn">退出安全模式</button></div>
+  </section>
+
+  <section class="card">
+    <h2>关于</h2>
+    <div class="grid" id="about"></div>
+  </section>
+
+  <div class="foot" id="bridge">root 桥：检测中…</div>
+</div>
+
+<script>
+/* ── 管理器 root 桥 ─────────────────────────────────────────────
+ * 新版 KernelSU 优先，随后旧版 ksu / MM / Magisk。
+ */
+const MODID = 'deep_sleep';
+const ROOTS = ['/data/adb/modules', '/data/adb/ap/modules'];
+let MOD = ROOTS[0] + '/' + MODID;
+let API = MOD + '/webroot/api.sh';
+
+function q(s){ return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+function bridgeName(){
+  if(typeof kernelsu!=='undefined' && kernelsu && kernelsu.exec) return 'kernelsu';
+  if(typeof ksu!=='undefined' && ksu && ksu.exec) return 'ksu';
+  if(typeof mm!=='undefined' && mm && mm.exec) return 'mm';
+  if(typeof magisk!=='undefined' && magisk && magisk.exec) return 'magisk';
+  return '无';
+}
+function mmBad(s, cmd){
+  if(/(^|\n)E\//.test(s)) return true;
+  if(s.trim()) return false;
+  return !/(^|\s)(apps_list|logs?)(\s|$)/.test(cmd);
+}
+function exec(cmd){
+  return new Promise(res=>{
+    let done=false;
+    const finish=r=>{ if(!done){done=true;res(r);} };
+    try{
+      if(typeof kernelsu!=='undefined' && kernelsu && typeof kernelsu.exec==='function'){
+        const to=setTimeout(()=>finish({errno:-1,stdout:'',stderr:'调用超时'}),12000);
+        Promise.resolve(kernelsu.exec(cmd)).then(r=>{
+          clearTimeout(to);
+          const o=(typeof r==='string')?{code:0,stdout:r,stderr:''}:(r||{});
+          finish({errno:o.code||0,stdout:o.stdout||'',stderr:o.stderr||''});
+        }).catch(e=>{clearTimeout(to);finish({errno:-1,stdout:'',stderr:String(e&&e.message||e)});});
+        return;
+      }
+      if(typeof ksu!=='undefined' && ksu && typeof ksu.exec==='function'){
+        const id='cb_'+Math.random().toString(36).slice(2);
+        const to=setTimeout(()=>finish({errno:-1,stdout:'',stderr:'调用超时'}),12000);
+        window[id]=(errno,stdout,stderr)=>{
+          clearTimeout(to);
+          try{delete window[id];}catch(e){window[id]=undefined;}
+          finish({errno:errno||0,stdout:stdout||'',stderr:stderr||''});
+        };
+        ksu.exec(cmd,JSON.stringify({cwd:'/'}),id);
+        return;
+      }
+      if(typeof mm!=='undefined' && mm && typeof mm.exec==='function'){
+        const to=setTimeout(()=>finish({errno:-1,stdout:'',stderr:'调用超时'}),12000);
+        Promise.resolve(mm.exec(cmd)).then(out=>{
+          clearTimeout(to);
+          const s=(out===undefined||out===null)?'':String(out);
+          const bad=mmBad(s,cmd);
+          finish({errno:bad?1:0,stdout:s,stderr:bad?s:''});
+        }).catch(e=>{clearTimeout(to);finish({errno:-1,stdout:'',stderr:String(e&&e.message||e)});});
+        return;
+      }
+      if(typeof magisk!=='undefined' && magisk && typeof magisk.exec==='function'){
+        const to=setTimeout(()=>finish({errno:-1,stdout:'',stderr:'调用超时'}),12000);
+        Promise.resolve(magisk.exec(cmd)).then(r=>{
+          clearTimeout(to);
+          const s=(r===undefined||r===null)?'':String(r);
+          const bad=mmBad(s,cmd);
+          finish({errno:bad?1:0,stdout:s,stderr:bad?s:''});
+        }).catch(e=>{clearTimeout(to);finish({errno:-1,stdout:'',stderr:String(e&&e.message||e)});});
+        return;
+      }
+      finish({errno:-1,stdout:'',stderr:'当前管理器没有 root 调用接口'});
+    }catch(e){finish({errno:-1,stdout:'',stderr:String(e)});}
+  });
+}
+function setDead(kind){
+  const d=document.getElementById('dead');
+  d.hidden=false;
+  d.textContent = kind==='nobridge' ? '管理器没有向页面注入 root 调用接口，请在 KernelSU / APatch 里打开 WebUI。'
+                                    : '模块根下找不到 api.sh（试过：'+ROOTS.join('、')+'）';
+}
+let probed=false, probeP=null, probeOwner='';
+function apiOut(r){
+  if(r.errno!==0) throw new Error((r.stderr||'执行失败').replace(/^E\/\S*\s*/,''));
+  return r.stdout;
+}
+async function api(){
+  const args=Array.prototype.slice.call(arguments);
+  const key=args.join('\u0000');
+  if(!probed){
+    if(!probeP){
+      probeOwner=key;
+      const probe='for r in '+ROOTS.map(q).join(' ')+'; do '
+        +'p="$r/'+MODID+'/webroot/api.sh"; '
+        +'if [ -f "$p" ] && [ "$(sh "$p" ping 2>/dev/null)" = "PONG" ]; then '
+        +'echo "@@ROOT=$r"; sh "$p" '+args.map(q).join(' ')+'; exit $?; fi; done; '
+        +'echo "@@NOAPI"; exit 127';
+      probeP=(async()=>{
+        const readRoot=r=>({
+          m:(r.stdout||'').match(/(?:^|\r?\n)@@ROOT=([^\r\n]*)\r?\n/),
+          noapi:/@@NOAPI/.test(r.stdout||'')
+        });
+        let r=await exec(probe), p=readRoot(r);
+        for(const wait of [300,900,2000]){
+          if(p.m||p.noapi) break;
+          await new Promise(res=>setTimeout(res,wait));
+          r=await exec(probe); p=readRoot(r);
+        }
+        if(p.m&&p.m[1]){
+          MOD=p.m[1]+'/'+MODID; API=MOD+'/webroot/api.sh'; probed=true;
+          const at=p.m.index+p.m[0].length;
+          return {errno:r.errno,stderr:r.stderr,stdout:r.stdout.slice(at)};
+        }
+        if(bridgeName()==='无'){ setDead('nobridge'); throw new Error('没有 root 接口'); }
+        setDead('noapi'); throw new Error('找不到 api.sh');
+      })().catch(e=>{probeP=null;probeOwner='';throw e;});
+    }
+    const r=await probeP;
+    if(probeOwner===key) return apiOut(r);
+  }
+  return apiOut(await exec('sh '+q(API)+' '+args.map(q).join(' ')));
+}
+
+/* ── 工具 ─────────────────────────────────────────────────────── */
+function parseKV(s){
+  const o={};
+  String(s||'').split(/\r?\n/).forEach(line=>{
+    const i=line.indexOf('=');
+    if(i>0) o[line.slice(0,i).trim()]=line.slice(i+1).trim();
+  });
+  return o;
+}
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function toast(msg){
+  const d=document.getElementById('dead');
+  d.hidden=false; d.style.color='var(--acc)'; d.textContent=msg;
+  setTimeout(()=>{d.hidden=true;d.style.color='';},2600);
+}
+
+/* ── 主题 ─────────────────────────────────────────────────────── */
+(function(){
+  let t='light';
+  try{ t=localStorage.getItem('ds_theme')||'light'; }catch(e){}
+  document.documentElement.setAttribute('data-theme',t);
+  document.getElementById(t==='dark'?'dark':'light').classList.add('on');
+})();
+document.getElementById('light').onclick=()=>setTheme('light');
+document.getElementById('dark').onclick=()=>setTheme('dark');
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  document.getElementById('light').classList.toggle('on',t==='light');
+  document.getElementById('dark').classList.toggle('on',t==='dark');
+  try{localStorage.setItem('ds_theme',t);}catch(e){}
+}
+
+/* ── 状态 ─────────────────────────────────────────────────────── */
+let whites=[];
+let lastState={};
+function renderState(d){
+  lastState=d;
+  const en=d.enable==='1', alive=d.alive==='1', active=d.dsactive==='1';
+  const st=document.getElementById('status');
+  st.classList.toggle('on',en); st.classList.toggle('off',!en);
+  document.getElementById('statusText').textContent =
+    d.safemode==='1' ? '安全模式' :
+    d.paused==='1' ? '已暂停' :
+    !en ? '深度睡眠已关闭' :
+    active ? '已收口 · Doze 中' :
+    alive ? '监测中 · 等待熄屏' : '守护启动中';
+  const tg=document.getElementById('toggle');
+  tg.textContent=en?'关闭':'开启';
+  tg.classList.toggle('on',en);
+  document.getElementById('kvAlive').textContent=alive?'运行中':'未运行';
+  document.getElementById('kvActive').textContent=active?'收口中':(en?'监测中':'关闭');
+  const wk=(d.dsw||'').split(',').filter(Boolean);
+  document.getElementById('kvWakes').textContent=wk.length?String(wk.length):'0';
+  document.getElementById('kvTotal').textContent=d.wcsince||'0';
+  document.getElementById('pause').textContent=d.paused==='1'?'恢复':'暂停';
+}
+function renderWhite(list){
+  whites=list;
+  const box=document.getElementById('whiteList');
+  box.innerHTML = list.length
+    ? list.map(p=>'<div class="witem"><span class="p">'+esc(p)+'</span><button data-p="'+esc(p)+'">移除</button></div>').join('')
+    : '<div class="hint">暂无豁免</div>';
+  box.querySelectorAll('button').forEach(b=>{
+    b.onclick=async()=>{
+      try{ await api('ds_white_del',b.dataset.p); toast('已移除 '+b.dataset.p); await loadAll(); }
+      catch(e){ toast('移除失败：'+e.message); }
+    };
+  });
+}
+async function loadAll(){
+  try{
+    const full=parseKV(await api('ds_get'));
+    renderState(full);
+    renderWhite(Object.keys(full).filter(k=>k==='white').map(k=>full[k]));
+  }catch(e){ toast('读取失败：'+e.message); }
+  try{
+    const a=parseKV(await api('about'));
+    const rows=[['版本',a.version||'-'],['名称',a.name||'-'],['守护脚本',a.SH==='1'?'就绪':'缺失'],['配置',a.CONF==='1'?'就绪':'待创建']];
+    document.getElementById('about').innerHTML=rows.map(r=>'<div class="kv"><div class="k">'+r[0]+'</div><div class="v">'+esc(r[1])+'</div></div>').join('');
+    document.getElementById('bridge').textContent='root 桥：'+bridgeName()+' · 数据目录：'+(a.DATA||'/data/adb/deep_sleep');
+  }catch(e){}
+}
+
+/* ── 开关 ─────────────────────────────────────────────────────── */
+document.getElementById('toggle').onclick=async()=>{
+  const v=lastState.enable==='1'?'0':'1';
+  try{ await api('ds_set','enable',v); toast(v==='1'?'已开启深度睡眠':'已关闭深度睡眠'); await loadAll(); }
+  catch(e){ toast('切换失败：'+e.message); }
+};
+document.getElementById('pause').onclick=async()=>{
+  const cmd=lastState.paused==='1'?'resume':'pause';
+  try{ await api(cmd); toast(cmd==='pause'?'已暂停':'已恢复'); await loadAll(); }
+  catch(e){ toast('操作失败：'+e.message); }
+};
+document.getElementById('safeoff').onclick=async()=>{
+  try{ await api('safemode_off'); toast('已退出安全模式'); await loadAll(); }
+  catch(e){ toast('操作失败：'+e.message); }
+};
+
+/* ── 豁免名单搜索 ─────────────────────────────────────────────── */
+let installed=null;
+document.getElementById('search').onclick=async()=>{
+  const qv=document.getElementById('appq').value.trim();
+  try{
+    if(!installed) installed=(await api('apps_list','all')).split(/\r?\n/).filter(Boolean);
+    const list=installed.filter(p=>!qv||p.indexOf(qv)>=0).slice(0,120);
+    const box=document.getElementById('results');
+    box.innerHTML=list.length?list.map(p=>
+      '<div data-p="'+esc(p)+'"><span class="p">'+esc(p)+'</span><span class="a">+</span></div>').join('')
+      :'<div class="hint">没有匹配的应用</div>';
+    box.querySelectorAll('div[data-p]').forEach(el=>{
+      el.onclick=async()=>{
+        try{ await api('ds_white_add',el.dataset.p); toast('已添加 '+el.dataset.p); await loadAll(); }
+        catch(e){ toast('添加失败：'+e.message); }
+      };
+    });
+  }catch(e){ toast('读取应用列表失败：'+e.message); }
+};
+
+/* ── 日志 ─────────────────────────────────────────────────────── */
+let logSrc='service';
+async function loadLog(){
+  try{ document.getElementById('log').textContent=await api('logs',logSrc,'200'); }
+  catch(e){ document.getElementById('log').textContent='读取失败：'+e.message; }
+}
+document.querySelectorAll('.tabs button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); logSrc=b.dataset.src; loadLog();
+  };
+});
+
+/* ── 启动 ─────────────────────────────────────────────────────── */
+loadAll();
+loadLog();
+setInterval(()=>{ api('ds_state').then(s=>renderState(parseKV(s))).catch(()=>{}); },2000);
+setInterval(loadLog,10000);
+</script>
+</body>
+</html>
