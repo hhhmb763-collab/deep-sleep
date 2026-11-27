@@ -65,5 +65,21 @@ if [ -f "$DS_SH" ] && [ ! -f "$PAUSE" ]; then
   fi
 fi
 
+# 3) 省电守卫：停旧的 supervisor/daemon，按新脚本重新拉起。
+PSG_SH="$MODDIR/bin/supervisor.sh"
+PSG_DATA=/data/adb/powersave_guard
+if [ -f "$PSG_SH" ] && [ ! -f "$PAUSE" ]; then
+  mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
+  pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
+  pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
+  sleep 1
+  if [ -x /data/adb/ksu/bin/busybox ]; then
+    /data/adb/ksu/bin/busybox setsid sh "$PSG_SH" >/dev/null 2>&1 &
+  else
+    ( sh "$PSG_SH" >/dev/null 2>&1 & )
+  fi
+  say "省电守卫已按新版本启动"
+fi
+
 say "热安装完成：WebUI / action.sh 已生效，无需重启"
 exit 0

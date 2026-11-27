@@ -19,6 +19,8 @@ set_perm "$MODPATH/scripts/deep_sleep.sh"   0 0 0755
 set_perm "$MODPATH/scripts/hotinstall.sh"   0 0 0755
 set_perm "$MODPATH/webroot/index.html"      0 0 0644
 set_perm "$MODPATH/webroot/api.sh"          0 0 0755
+# 省电守卫六个脚本全部可执行（daemon / supervisor / cli / common / detect / powerctl）
+set_perm_recursive "$MODPATH/bin" 0 0 0755 0755
 
 # ── 从旧版「Soc智能限频」迁移深睡配置 ────────────────────────────
 # 只搬 dsleep.conf（开关 + white= 豁免名单）；限频配置一律不搬，
@@ -93,6 +95,25 @@ fi
 
 chmod 0700 "$DATA" "$DATA/run" 2>/dev/null
 # 不往模块目录回填配置：并存两份时改模块目录那份无效，且更难排查。
+# 关键日志：装机留一行，WebUI「关键」标签不会是空白。
+printf '%s 安装完成 %s\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" \
+  "$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | head -n 1)" \
+  >> "$DATA/service.log" 2>/dev/null
+
+# ── 省电守卫数据目录 ─────────────────────────────────────────────
+# 沿用原独立目录，老名单/配置不会被覆盖；这里只补齐缺失的模板与目录。
+PSG_DATA=/data/adb/powersave_guard
+mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
+chmod 700 "$PSG_DATA" 2>/dev/null
+if [ ! -f "$PSG_DATA/config.conf" ]; then
+  cat > "$PSG_DATA/config.conf" <<'EOF'
+# charge_off=1 插上充电器自动关闭省电模式，拔掉后恢复；=0 关闭该规则
+charge_off=1
+EOF
+fi
+[ -f "$PSG_DATA/packages.txt" ] || : > "$PSG_DATA/packages.txt"
+chmod 600 "$PSG_DATA/config.conf" "$PSG_DATA/packages.txt" 2>/dev/null
+rm -f "$PSG_DATA/state/daemon.pid" "$PSG_DATA/state/events.fifo" "$PSG_DATA/state/runtime" 2>/dev/null
 
 # ── 申请 KernelSU 热安装 ─────────────────────────────────────────
 # 本模块不写 system/，装完就能用：KernelSU 会用新目录替换模块，

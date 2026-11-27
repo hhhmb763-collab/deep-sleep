@@ -1,0 +1,2 @@
+# 本地打包产物；Release zip 由 GitHub Actions 在打 tag 时生成
+*.zip

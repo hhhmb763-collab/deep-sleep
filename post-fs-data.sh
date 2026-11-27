@@ -1,4 +1,11 @@
 #!/system/bin/sh
-# 深度睡眠模块在 post-fs-data 阶段不做任何事：
-# 所有系统改动都发生在开机完成后的守护进程里，并由账本保证可逆。
+# 开机早期：只清理省电守卫上一轮残留的 pid / 事件管道 / 运行态。
+# 深睡在开机完成后才拉起，不在这里做任何事。
+MODDIR=${0%/*}
+[ -f "$MODDIR/bin/common.sh" ] || exit 0
+. "$MODDIR/bin/common.sh"
+
+mkdir -p "$STATE_DIR" "$LOG_DIR" 2>/dev/null
+chmod 700 "$DATA_DIR" 2>/dev/null
+rm -f "$PID_FILE" "$FIFO_FILE" "$RUNTIME_FILE" 2>/dev/null
 exit 0

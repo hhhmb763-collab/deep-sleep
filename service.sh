@@ -141,6 +141,24 @@ ds_start() {
     fi
   fi
 
+  # ── 省电守卫 ────────────────────────────────────────────────
+  # supervisor.sh 自带看门狗循环，这里只负责开机拉起一次。
+  # 数据目录沿用 /data/adb/powersave_guard，老名单升级后不丢。
+  PSG_SH="$MODDIR/bin/supervisor.sh"
+  PSG_DATA=/data/adb/powersave_guard
+  if [ -f "$PSG_SH" ]; then
+    mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
+    chmod 700 "$PSG_DATA" 2>/dev/null
+    pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
+    pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
+    "$SLEEP" 1
+    if [ -x /data/adb/ksu/bin/busybox ]; then
+      /data/adb/ksu/bin/busybox setsid sh "$PSG_SH" >/dev/null 2>&1 &
+    else
+      ( sh "$PSG_SH" >/dev/null 2>&1 & )
+    fi
+  fi
+
   ds_start
   while true; do
     [ -f "$MODDIR/remove" ] && exit 0

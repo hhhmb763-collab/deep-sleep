@@ -79,6 +79,7 @@ jobs:
             uninstall.sh \
             action.sh \
             scripts \
+            bin \
             webroot \
             README.md \
             LICENSE

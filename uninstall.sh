@@ -62,6 +62,18 @@ sleep 1
 stop_ds KILL
 rm -f "$DS_PID" 2>/dev/null
 
+# ── 省电守卫 ────────────────────────────────────────────────────
+# 停守护并把系统省电模式留在开启状态（不留"模块删了还关着省电"）。
+pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
+pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
+sleep 1
+cmd power set-mode 1 >/dev/null 2>&1 || settings put global low_power 1 >/dev/null 2>&1
+rm -f /data/adb/powersave_guard/state/daemon.pid \
+      /data/adb/powersave_guard/state/events.fifo \
+      /data/adb/powersave_guard/state/runtime 2>/dev/null
+rm -rf /data/adb/powersave_guard/log 2>/dev/null
+# 名单与配置保留（与原独立版卸载行为一致），要彻底清需手动 rm -rf 该目录。
+
 # 待更新目录：不删的话重启后 KernelSU 会把模块装回来。
 rm -rf /data/adb/modules_update/deep_sleep 2>/dev/null
 rm -rf /data/adb/ap/modules_update/deep_sleep 2>/dev/null
@@ -74,6 +86,10 @@ for _o in /data/adb/modules/deep_sleep /data/adb/ap/modules/deep_sleep; do
   _od=$(cd "$_o" 2>/dev/null && pwd)
   [ "$_od" = "$_self" ] && continue
   say "警告：另一个模块根还有一份本模块：$_o（请在对应管理器里也卸载）"
+done
+# 如果用户以前装过独立的省电守卫模块，会和本模块的省电守卫抢开关，明确报出来。
+for _o in /data/adb/modules/powersave_guard /data/adb/ap/modules/powersave_guard; do
+  [ -d "$_o" ] && say "警告：还装着旧版独立省电守卫 $_o，请一并卸载以免抢省电开关"
 done
 
 # 配置和日志都在这里，卸载一并删掉，避免留下无人可清的 root 私有目录。

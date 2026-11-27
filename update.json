@@ -1,7 +1,7 @@
 {
-  "version": "V1.0",
-  "versionCode": 10000,
-  "zipUrl": "https://github.com/hhhmb763-collab/deep-sleep/releases/download/v1.0.0/deep-sleep-v1.0.0.zip",
-  "changelog": "https://github.com/hhhmb763-collab/deep-sleep/releases/tag/v1.0.0",
+  "version": "V1.1",
+  "versionCode": 11000,
+  "zipUrl": "https://github.com/hhhmb763-collab/deep-sleep/releases/download/v1.1.0/deep-sleep-v1.1.0.zip",
+  "changelog": "https://github.com/hhhmb763-collab/deep-sleep/releases/tag/v1.1.0",
   "homepage": "https://github.com/hhhmb763-collab/deep-sleep"
 }

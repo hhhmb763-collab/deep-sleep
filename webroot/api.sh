@@ -32,6 +32,10 @@ DS_PID="$RUN/dsleep.pid"
 DS_SH="$ROOT/scripts/deep_sleep.sh"
 SVC_LOG="$DATA/service.log"
 DS_LOG="$DATA/dsleep.log"
+# 省电守卫沿用独立数据目录，日志是第三路（只在切换省电模式时写一行）。
+PSG_DATA="${PSG_DATA_DIR:-/data/adb/powersave_guard}"
+PSG_LOG="$PSG_DATA/log/daemon.log"
+PSG_CLI="$ROOT/bin/cli.sh"
 PAUSE="$DATA/pause"
 SAFEMODE="$DATA/safemode"
 BOOT_GUARD="$DATA/boot_guard"
@@ -216,15 +220,15 @@ cmd_about() {
   return 0
 }
 
-# 只保留两路日志：关键（service.log）与深睡（dsleep.log）。
-# src=all/sleep/service；未知来源一律按 all 处理。缺失文件直接跳过，不报错。
+# 三路日志：关键（service.log）、深睡（dsleep.log）、省电守卫（daemon.log）。
+# src=all/service/sleep/psg；未知来源一律按 all 处理。缺失文件直接跳过，不报错。
 cmd_logs() {
   _src=${1:-all}
   _n=${2:-200}
   _full=0
   [ "$_src" = "export" ] && { _src=all; _full=1; }
   case "$_src" in
-    all|sleep|service) ;;
+    all|sleep|service|psg) ;;
     *) _src=all ;;
   esac
   is_uint "$_n" || _n=200
@@ -232,12 +236,18 @@ cmd_logs() {
   [ "$_src" = "all" ] && [ "$_n" -gt 1000 ] && [ "$_full" = "0" ] && _n=1000
 
   _emit() { # label file
-    [ -f "$2" ] || return 0
     printf '===== %s =====\n' "$1"
+    # 文件还没生成时给一条明确提示，别让前端显示成一片空白。
+    if [ ! -f "$2" ]; then
+      printf '（暂无日志：%s 尚未生成）\n\n' "$2"
+      return 0
+    fi
     if [ "$_full" = "1" ]; then
       cat "$2" 2>/dev/null
     else
-      tail -n "$_n" "$2" 2>/dev/null
+      _txt=$(tail -n "$_n" "$2" 2>/dev/null)
+      [ -n "$_txt" ] && printf '%s\n' "$_txt" \
+        || printf '（暂无日志：%s 还没有内容）\n' "$2"
     fi
     printf '\n'
   }
@@ -245,12 +255,21 @@ cmd_logs() {
   case "$_src" in
     sleep)   _emit 深睡 "$DS_LOG" ;;
     service) _emit 关键 "$SVC_LOG" ;;
+    psg)     _emit 省电守卫 "$PSG_LOG" ;;
     all)
       _emit 关键 "$SVC_LOG"
       _emit 深睡 "$DS_LOG"
+      _emit 省电守卫 "$PSG_LOG"
       ;;
   esac
   return 0
+}
+
+# 省电守卫命令直接转发给 bin/cli.sh：包名校验、名单去重、原子写都在那一份里，
+# 这里不重复实现，避免 WebUI 与命令行两套行为。
+cmd_psg() {
+  [ -f "$PSG_CLI" ] || die "NO_PSG" 3
+  sh "$PSG_CLI" "$@"
 }
 
 cmd_ds_get()   { _ds_dump full; }
@@ -368,5 +387,11 @@ case "${1:-}" in
   safemode_off)  cmd_safemode_off ;;
   pause)         cmd_pause ;;
   resume)        cmd_resume ;;
+  psg_status)    cmd_psg status ;;
+  psg_pkgs)      cmd_psg pkgs ;;
+  psg_add)       cmd_psg add "${2:-}" ;;
+  psg_del)       cmd_psg del "${2:-}" ;;
+  psg_set)       cmd_psg set "${2:-}" "${3:-}" ;;
+  psg_log)       cmd_psg log "${2:-}" ;;
   *)             echo "E/UNKNOWN" >&2; exit 9 ;;
 esac
