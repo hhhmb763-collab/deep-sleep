@@ -1,7 +1,7 @@
 id=deep_sleep
 name=深度睡眠 + 省电守卫
-version=V1.1
-versionCode=11000
+version=V1.2
+versionCode=12000
 author=梦笙Mess1on & Ktwo / CodeBuddy（基于 Soc智能限频 V2.3 裁剪，并入省电守卫 v1.1.3）
 description=深度睡眠（熄屏 60 秒 Doze 收口、亮屏/插电退出、永久豁免）＋省电守卫（名单应用运行或充电时关闭系统省电模式，退出后恢复）。不修改 CPU/GPU 频率，不碰系统调度。
 updateJson=https://raw.githubusercontent.com/hhhmb763-collab/deep-sleep/main/update.json
