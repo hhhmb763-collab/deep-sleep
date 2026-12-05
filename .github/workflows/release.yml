@@ -38,21 +38,12 @@ jobs:
         shell: bash
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          PREV=$(git tag --sort=-v:refname | grep -v -x "$TAG" | head -n 1 || true)
           {
             echo "## 深度睡眠 $TAG"
             echo
-            if [ -n "$PREV" ]; then
-              echo "自 \`$PREV\` 以来的变更："
-            else
-              echo "首个版本。"
-            fi
+            echo "本版本更新内容："
             echo
-            if [ -n "$PREV" ]; then
-              git log --no-merges --pretty=format:'- %s' "$PREV..$TAG" | head -n 60
-            else
-              git log --no-merges --pretty=format:'- %s' "$TAG" | head -n 60
-            fi
+            git log --no-merges --pretty=format:'- %s' "$TAG" | head -n 60
             echo
             echo
             echo "---"
