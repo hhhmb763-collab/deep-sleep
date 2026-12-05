@@ -15,180 +15,549 @@
   document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(dark?"dark":"light"));
 })();
 </script>
+<!-- CDN：现代几何字体 + 等宽终端字体 + Lucide 图标（离线自动降级为系统字体，不影响任何功能） -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.463.0/dist/umd/lucide.min.js"></script>
 <style>
 :root{
-  --bg:#f5f7f9; --surface:#ffffff; --soft:#eef2f5;
-  --text:#1d2733; --muted:#6d7b8b; --accent:#3d8b8b;
-  --accent-soft:rgba(61,139,139,.11); --ok:#249268; --warn:#bb8427; --err:#cc5850;
-  --border:rgba(26,38,52,.09); --shadow:0 1px 3px rgba(26,38,52,.05),0 6px 20px rgba(26,38,52,.04);
-  --radius:16px;
+  --bg:#eef2f7;
+  --bg-glow-1:rgba(14,165,233,.14);
+  --bg-glow-2:rgba(16,185,129,.12);
+  --surface:rgba(255,255,255,.88);
+  --surface-solid:#ffffff;
+  --surface-2:#f4f7fb;
+  --surface-hover:#e9eff7;
+  --glass:rgba(255,255,255,.76);
+  --text:#090e1a;
+  --text-2:#334155;
+  --muted:#64748b;
+  --accent:#0ea5e9;
+  --accent-2:#10b981;
+  --accent-grad:linear-gradient(135deg,#0ea5e9 0%,#10b981 100%);
+  --accent-soft:rgba(14,165,233,.12);
+  --ok:#059669;
+  --ok-soft:rgba(5,150,105,.12);
+  --warn:#d97706;
+  --warn-soft:rgba(217,119,6,.13);
+  --err:#e11d48;
+  --err-soft:rgba(225,29,72,.11);
+  --border:rgba(15,23,42,.08);
+  --specular:inset 0 1px 0 rgba(255,255,255,.9);
+  --shadow:0 12px 32px -8px rgba(15,23,42,.09),0 2px 6px rgba(15,23,42,.04);
+  --shadow-dock:0 18px 40px -6px rgba(15,23,42,.18),0 2px 10px rgba(15,23,42,.06);
+  --term-bg:#0c111d;
+  --term-bar:#131a2b;
+  --term-text:#cbd5e1;
+  --r-xl:26px;
+  --r-lg:18px;
+  --r-md:13px;
 }
+
 [data-theme=dark]{
-  --bg:#12151a; --surface:#1b2027; --soft:#232a33;
-  --text:#e6ecf3; --muted:#94a1b1; --accent:#63bcb5;
-  --accent-soft:rgba(99,188,181,.14); --ok:#59c694; --warn:#dda94a; --err:#e57870;
-  --border:rgba(255,255,255,.07); --shadow:0 6px 22px rgba(0,0,0,.28);
+  --bg:#060911;
+  --bg-glow-1:rgba(34,211,238,.14);
+  --bg-glow-2:rgba(52,211,153,.11);
+  --surface:rgba(17,24,39,.78);
+  --surface-solid:#111827;
+  --surface-2:rgba(30,41,59,.62);
+  --surface-hover:rgba(51,65,85,.65);
+  --glass:rgba(13,19,33,.76);
+  --text:#f8fafc;
+  --text-2:#cbd5e1;
+  --muted:#8496b0;
+  --accent:#22d3ee;
+  --accent-2:#34d399;
+  --accent-grad:linear-gradient(135deg,#22d3ee 0%,#34d399 100%);
+  --accent-soft:rgba(34,211,238,.14);
+  --ok:#34d399;
+  --ok-soft:rgba(52,211,153,.16);
+  --warn:#fbbf24;
+  --warn-soft:rgba(251,191,36,.15);
+  --err:#fb7185;
+  --err-soft:rgba(251,113,133,.15);
+  --border:rgba(255,255,255,.08);
+  --specular:inset 0 1px 0 rgba(255,255,255,.08);
+  --shadow:0 18px 44px -10px rgba(0,0,0,.62),0 2px 8px rgba(0,0,0,.35);
+  --shadow-dock:0 20px 48px rgba(0,0,0,.72);
+  --term-bg:#05080f;
+  --term-bar:#0d1322;
+  --term-text:#94a3b8;
 }
+
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html:not([data-theme="light"]):not([data-theme="dark"]) body{visibility:hidden;animation:reveal .01s 3s forwards}
 @keyframes reveal{to{visibility:visible}}
-body{
-  background:var(--bg);color:var(--text);min-height:100vh;
-  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-  -webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;
-  padding-bottom:36px;
+@keyframes pageIn{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes radar{
+  0%{transform:scale(1);opacity:.75}
+  100%{transform:scale(2.8);opacity:0}
 }
-.wrap{max-width:640px;margin:0 auto;padding:18px 16px}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
 
-/* 顶栏 */
-header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-.logo{width:42px;height:42px;border-radius:13px;background:var(--accent-soft);color:var(--accent);
-  display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+body{
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  font:14px/1.55 "Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-text-size-adjust:100%;
+  -webkit-font-smoothing:antialiased;
+  padding-bottom:calc(108px + env(safe-area-inset-bottom));
+  overflow-x:hidden;
+}
+
+/* 顶部极光氛围背景 */
+body::before{
+  content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(circle at 12% -6%,var(--bg-glow-1),transparent 42%),
+    radial-gradient(circle at 88% 4%,var(--bg-glow-2),transparent 40%);
+}
+
+.wrap{max-width:580px;margin:0 auto;padding:0 16px 24px}
+
+/* ── 顶部栏 ── */
+header{
+  position:sticky;top:0;z-index:30;
+  display:flex;align-items:center;gap:12px;
+  margin:0 -16px 18px;
+  padding:calc(14px + env(safe-area-inset-top)) 18px 13px;
+  background:var(--glass);
+  backdrop-filter:blur(24px) saturate(160%);
+  -webkit-backdrop-filter:blur(24px) saturate(160%);
+  border-bottom:1px solid var(--border);
+}
+.logo{
+  width:42px;height:42px;border-radius:14px;flex:none;
+  background:var(--accent-grad);color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 8px 20px -4px rgba(14,165,233,.45),inset 0 1px 1px rgba(255,255,255,.45);
+}
+.logo svg{width:21px;height:21px;stroke-width:2.3}
 .heading{flex:1;min-width:0}
-h1{font-size:17px;font-weight:650;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sub{font-size:11.5px;color:var(--muted);margin-top:1px}
-.theme{display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);
-  border-radius:11px;padding:3px;box-shadow:var(--shadow);flex:none}
-.theme button{width:29px;height:27px;border:0;border-radius:8px;background:transparent;
-  color:var(--muted);font-size:14px;cursor:pointer}
-.theme button.on{background:var(--accent-soft);color:var(--accent)}
+h1{font-size:17px;font-weight:800;letter-spacing:-.35px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:11px;color:var(--muted);font-weight:500;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* 标签 */
-.tabs{display:flex;gap:6px;background:var(--surface);border:1px solid var(--border);
-  border-radius:13px;padding:4px;margin-bottom:16px;box-shadow:var(--shadow)}
-.tabs button{flex:1;border:0;border-radius:9px;padding:9px 4px;background:transparent;
-  color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;transition:.2s}
-.tabs button.on{background:var(--accent-soft);color:var(--accent)}
+/* 主题胶囊 */
+.theme{
+  display:flex;gap:2px;padding:3px;border-radius:99px;flex:none;
+  background:var(--surface-2);border:1px solid var(--border);
+}
+.theme button{
+  width:29px;height:29px;border:0;border-radius:99px;background:transparent;
+  color:var(--muted);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all .22s cubic-bezier(.4,0,.2,1);
+}
+.theme button svg{width:14px;height:14px}
+.theme button.on{
+  background:var(--surface-solid);color:var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,.12);
+}
 
-/* 卡片 */
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
-.card h2{font-size:14px;font-weight:650;margin-bottom:4px;display:flex;align-items:center;gap:8px}
-.card h2::before{content:'';width:3px;height:14px;border-radius:2px;background:var(--accent)}
-.hint{font-size:11.5px;color:var(--muted);line-height:1.6;margin:4px 0 12px}
+/* ── 悬浮灵动通知条 ── */
+#notice{
+  position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;
+  transform:translateX(-50%);z-index:60;
+  max-width:min(calc(100vw - 32px),440px);
+  padding:10px 18px;border-radius:99px;
+  background:var(--surface-solid);
+  border:1px solid var(--border);
+  box-shadow:var(--shadow-dock),0 0 0 1px var(--border);
+  font-size:12.5px;font-weight:700;text-align:center;
+  animation:toastIn .28s cubic-bezier(.22,1,.36,1);
+  cursor:pointer;backdrop-filter:blur(16px);
+}
 
-/* 状态区 */
-.status{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:650;margin-bottom:14px}
-.status .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
-.status.on .dot{background:var(--ok);box-shadow:0 0 0 4px rgba(36,146,104,.13)}
-.status.off .dot{background:var(--err);box-shadow:0 0 0 4px rgba(204,88,80,.12)}
-.status.idle .dot{background:var(--warn);box-shadow:0 0 0 4px rgba(187,132,39,.13)}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
-.kv{background:var(--soft);border-radius:12px;padding:11px 10px;text-align:center}
-.kv .k{font-size:10.5px;color:var(--muted)}
-.kv .v{font-size:15px;font-weight:650;margin-top:2px;word-break:break-all}
+/* ── 页面容器 ── */
+section{animation:pageIn .32s cubic-bezier(.22,1,.36,1)}
+
+/* ── 通用液态玻璃卡片 ── */
+.card{
+  position:relative;overflow:hidden;
+  background:var(--surface);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border:1px solid var(--border);
+  border-radius:var(--r-xl);
+  box-shadow:var(--shadow),var(--specular);
+  padding:20px;margin-bottom:16px;
+}
+
+/* ── Hero 驾驶舱主卡（随状态动态变色光晕） ── */
+.card.hero{padding:22px 20px 16px}
+.card.hero::before{
+  content:'';position:absolute;top:-50px;right:-30px;width:220px;height:220px;
+  border-radius:50%;filter:blur(55px);opacity:.26;pointer-events:none;
+  background:var(--accent);transition:background .45s ease,opacity .45s ease;
+}
+.card.hero:has(.status.on)::before{background:var(--ok);opacity:.32}
+.card.hero:has(.status.idle)::before{background:var(--warn);opacity:.26}
+.card.hero:has(.status.off)::before{background:var(--err);opacity:.22}
+
+/* 状态胶囊 + 雷达波纹 */
+.status{
+  position:relative;z-index:1;
+  display:inline-flex;align-items:center;gap:11px;
+  padding:8px 16px 8px 13px;border-radius:99px;
+  background:var(--surface-2);border:1px solid var(--border);
+  font-size:14px;font-weight:800;letter-spacing:-.2px;
+  margin-bottom:20px;transition:all .3s ease;
+}
+.status .dot{
+  position:relative;width:10px;height:10px;border-radius:50%;
+  background:var(--muted);flex:none;
+}
+.status.on{background:var(--ok-soft);color:var(--ok);border-color:rgba(16,185,129,.25)}
+.status.on .dot{background:var(--ok)}
+.status.on .dot::after{
+  content:'';position:absolute;inset:0;border-radius:50%;
+  background:var(--ok);animation:radar 2s cubic-bezier(0,0,.2,1) infinite;
+}
+.status.idle{background:var(--warn-soft);color:var(--warn);border-color:rgba(245,158,11,.25)}
+.status.idle .dot{background:var(--warn)}
+.status.idle .dot::after{
+  content:'';position:absolute;inset:0;border-radius:50%;
+  background:var(--warn);animation:radar 2.4s cubic-bezier(0,0,.2,1) infinite;
+}
+.status.off{background:var(--err-soft);color:var(--err);border-color:rgba(225,29,72,.22)}
+.status.off .dot{background:var(--err)}
+
+/* ── Bento 指标四宫格 ── */
+.grid{
+  position:relative;z-index:1;
+  display:grid;grid-template-columns:repeat(2,1fr);gap:11px;
+  margin-bottom:14px;
+}
+.kv{
+  background:var(--surface-2);
+  border:1px solid var(--border);
+  border-radius:var(--r-lg);
+  padding:14px 15px;
+  display:flex;flex-direction:column;justify-content:space-between;gap:8px;
+  box-shadow:var(--specular);
+}
+.kv .k{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11.5px;font-weight:600;color:var(--muted);
+}
+.kv .k svg{width:15px;height:15px;color:var(--accent);opacity:.85}
+.kv .v{
+  font-size:21px;font-weight:800;letter-spacing:-.6px;line-height:1.15;
+  font-variant-numeric:tabular-nums;word-break:break-all;
+}
 .kv .v.ok{color:var(--ok)}
-.kv .v.warn{color:var(--warn);font-size:13px}
+.kv .v.warn{color:var(--warn);font-size:18px}
 
-/* 行 / 开关 */
-.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
-.row:first-of-type{border-top:0;padding-top:2px}
+/* ── 卡片标题区 ── */
+.card-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.card-ic{
+  width:30px;height:30px;border-radius:10px;flex:none;
+  background:var(--accent-soft);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+}
+.card-ic svg{width:16px;height:16px;stroke-width:2.2}
+.card h2{font-size:15.5px;font-weight:800;letter-spacing:-.25px}
+.hint{font-size:12px;color:var(--muted);line-height:1.55;margin:4px 0 14px}
+
+/* ── 触感开关行（像系统控制中心） ── */
+.row{
+  position:relative;z-index:1;
+  display:flex;align-items:center;gap:14px;
+  padding:14px 15px;margin-top:10px;
+  background:var(--surface-2);border:1px solid var(--border);
+  border-radius:var(--r-lg);transition:background .2s ease;
+}
 .row .label{flex:1;min-width:0}
-.row .label b{display:block;font-size:13.5px;font-weight:600}
-.row .label span{display:block;font-size:11.5px;color:var(--muted);line-height:1.5}
-.sw{position:relative;width:44px;height:25px;flex:none}
-.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.sw i{position:absolute;inset:0;background:var(--soft);border-radius:99px;transition:.2s;pointer-events:none}
-.sw i::after{content:'';position:absolute;width:19px;height:19px;top:3px;left:3px;border-radius:50%;
-  background:var(--muted);transition:.2s}
-.sw input:checked+i{background:var(--accent)}
-.sw input:checked+i::after{transform:translateX(19px);background:#fff}
+.row .label b{display:block;font-size:14px;font-weight:700;letter-spacing:-.15px}
+.row .label span{display:block;font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px}
 
-/* 按钮 */
-button.btn{border:1px solid var(--border);border-radius:10px;padding:8px 14px;background:var(--soft);
-  color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;transition:.2s}
+/* 弹性大开关 */
+.sw{position:relative;width:52px;height:30px;flex:none}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:2}
+.sw i{
+  position:absolute;inset:0;background:var(--surface-hover);
+  border:1px solid var(--border);border-radius:99px;
+  transition:all .28s cubic-bezier(.4,0,.2,1);pointer-events:none;
+}
+.sw i::after{
+  content:'';position:absolute;width:24px;height:24px;top:2px;left:2px;
+  border-radius:50%;background:#fff;
+  box-shadow:0 3px 8px rgba(0,0,0,.22);
+  transition:transform .3s cubic-bezier(.34,1.56,.64,1);
+}
+.sw input:checked+i{
+  background:var(--accent-grad);border-color:transparent;
+  box-shadow:0 4px 14px -2px rgba(14,165,233,.45);
+}
+.sw input:checked+i::after{transform:translateX(22px)}
+
+/* ── 按钮 ── */
+button.btn{
+  border:1px solid var(--border);border-radius:12px;padding:9px 15px;
+  background:var(--surface-solid);color:var(--text);
+  font-size:12.5px;font-weight:700;cursor:pointer;
+  box-shadow:0 2px 6px rgba(0,0,0,.05);
+  transition:all .18s cubic-bezier(.4,0,.2,1);white-space:nowrap;
+}
+button.btn:active{transform:scale(.94)}
 button.btn:hover{border-color:var(--accent);color:var(--accent)}
-button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button.btn.danger{color:var(--err)}
-button.btn.mini{padding:5px 10px;font-size:11.5px;border-radius:8px}
+button.btn.danger{color:var(--err);background:var(--err-soft);border-color:transparent;box-shadow:none}
+button.btn.danger:hover{border-color:var(--err)}
+button.btn.mini{padding:7px 12px;font-size:11.5px;border-radius:10px}
 
-/* 搜索与列表 */
-.searchrow{display:flex;gap:8px;margin-bottom:10px}
-input.txt{flex:1;min-width:0;border:1px solid var(--border);border-radius:10px;
-  padding:9px 12px;background:var(--soft);color:var(--text);font-size:12.5px;outline:none}
-input.txt:focus{border-color:var(--accent)}
-.results{max-height:160px;overflow:auto;margin-bottom:8px}
-.results .opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;
-  font-size:12px;cursor:pointer}
-.results .opt:hover{background:var(--accent-soft)}
-.results .opt .plus{color:var(--accent);font-weight:700}
-.ic{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;
-  justify-content:center;background:var(--accent-soft);color:var(--accent);
-  font-size:12px;font-weight:700;overflow:hidden}
+/* ── 搜索框与下拉结果 ── */
+.searchrow{position:relative;display:flex;align-items:center;margin-bottom:12px}
+.searchrow .s-ic{
+  position:absolute;left:15px;color:var(--muted);pointer-events:none;
+  display:flex;align-items:center;
+}
+.searchrow .s-ic svg{width:16px;height:16px}
+input.txt{
+  width:100%;min-width:0;border:1.5px solid var(--border);border-radius:15px;
+  padding:12px 15px 12px 42px;background:var(--surface-2);color:var(--text);
+  font-size:13.5px;font-weight:500;outline:none;transition:all .22s ease;
+}
+input.txt::placeholder{color:var(--muted);font-weight:400}
+input.txt:focus{
+  background:var(--surface-solid);border-color:var(--accent);
+  box-shadow:0 0 0 4px var(--accent-soft);
+}
+
+.results{
+  max-height:220px;overflow:auto;border-radius:16px;background:var(--surface-2);
+}
+.results:not(:empty){padding:6px;margin-bottom:14px;border:1px solid var(--border)}
+.results .opt{
+  display:flex;align-items:center;gap:11px;padding:9px 10px;
+  border-radius:12px;cursor:pointer;transition:background .15s ease;
+}
+.results .opt:hover,.results .opt:active{background:var(--surface-solid)}
+.results .opt .plus{
+  width:28px;height:28px;border-radius:9px;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--accent-grad);color:#fff;font-size:16px;font-weight:700;
+  box-shadow:0 4px 10px -2px rgba(14,165,233,.4);
+}
+
+/* ── 应用列表项 ── */
+.ic{
+  width:38px;height:38px;border-radius:12px;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--accent-soft);color:var(--accent);
+  font-size:14px;font-weight:800;overflow:hidden;
+  border:1px solid var(--border);
+}
 .ic img{width:100%;height:100%;object-fit:cover}
-.meta{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
-.meta b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meta small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:11px;
-  background:var(--soft);margin-bottom:7px;font-size:12.5px}
-.item .p{flex:1;min-width:0;word-break:break-all}
-.chip{padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:600;flex:none}
-.chip.run{background:rgba(36,146,104,.13);color:var(--ok)}
-.chip.stop{background:var(--soft);color:var(--muted)}
-.item button{border:0;background:transparent;color:var(--err);font-size:12px;cursor:pointer;flex:none}
-.empty{font-size:12px;color:var(--muted);padding:6px 2px}
-/* 唤醒榜 */
-.boardtabs{display:flex;gap:6px;margin-bottom:8px}
-.boardtabs button{flex:1;border:1px solid var(--border);border-radius:9px;padding:7px;
-  background:var(--soft);color:var(--muted);font-size:11.5px;cursor:pointer}
-.boardtabs button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
-.brow{display:flex;align-items:center;gap:9px;padding:7px 0}
-.brank{width:17px;text-align:center;color:var(--muted);font-size:11px;flex:none}
-.brank.top{color:var(--accent);font-weight:700}
-.bname{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bname .wl{font-size:10px;color:var(--ok);margin-left:5px}
-.bbar{width:60px;height:5px;border-radius:3px;background:var(--soft);overflow:hidden;flex:none}
-.bbar i{display:block;height:100%;background:var(--accent);border-radius:3px}
-.bcnt{width:24px;text-align:right;font-size:11.5px;font-weight:600;flex:none}
+.meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.meta b{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta small{
+  font-size:10.5px;color:var(--muted);
+  font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
 
-/* 日志 */
-.logtabs{display:flex;gap:6px;margin-bottom:10px}
-.logtabs button{flex:1;border:1px solid var(--border);border-radius:9px;padding:7px 4px;
-  background:var(--soft);color:var(--muted);font-size:11.5px;cursor:pointer}
-.logtabs button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
-pre{background:var(--soft);border-radius:11px;padding:12px;font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;
-  white-space:pre-wrap;word-break:break-all;max-height:380px;overflow:auto;color:var(--muted)}
-.toolbar{display:flex;justify-content:flex-end;gap:6px;margin-bottom:8px}
+.item{
+  display:flex;align-items:center;gap:12px;padding:11px 13px;
+  border-radius:var(--r-lg);background:var(--surface-2);
+  border:1px solid var(--border);margin-bottom:9px;
+}
+.item:last-child{margin-bottom:0}
+.item button{
+  border:0;background:var(--err-soft);color:var(--err);
+  padding:6px 12px;border-radius:10px;font-size:11.5px;font-weight:700;
+  cursor:pointer;flex:none;transition:transform .15s ease;
+}
+.item button:active{transform:scale(.92)}
 
-/* 错误提示 / 页脚 */
-#notice{background:var(--accent-soft);border-radius:11px;padding:11px 13px;font-size:12.5px;
-  margin-bottom:14px;color:var(--accent)}
-footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;line-height:1.7}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 10px;border-radius:99px;font-size:10.5px;font-weight:700;flex:none;
+}
+.chip::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.chip.run{background:var(--ok-soft);color:var(--ok)}
+.chip.stop{background:var(--surface-solid);color:var(--muted);border:1px solid var(--border)}
+
+.empty{
+  font-size:12.5px;color:var(--muted);font-weight:500;text-align:center;
+  padding:24px 12px;background:var(--surface-2);border-radius:16px;
+  border:1px dashed var(--border);
+}
+
+/* ── 分段胶囊切换器 ── */
+.boardtabs,.logtabs{
+  display:flex;gap:4px;padding:4px;margin-bottom:14px;
+  background:var(--surface-2);border-radius:14px;border:1px solid var(--border);
+}
+.boardtabs button,.logtabs button{
+  flex:1;border:0;border-radius:10px;padding:8px 6px;
+  background:transparent;color:var(--muted);font-size:12.5px;font-weight:700;
+  cursor:pointer;transition:all .22s ease;
+}
+.boardtabs button.on,.logtabs button.on{
+  background:var(--surface-solid);color:var(--text);
+  box-shadow:0 3px 10px rgba(0,0,0,.08);
+}
+
+/* ── 沉浸式唤醒榜（全宽进度条布局） ── */
+.brow{
+  display:grid;
+  grid-template-columns:26px 1fr auto;
+  grid-template-rows:auto 6px;
+  column-gap:11px;row-gap:7px;align-items:center;
+  padding:11px 13px;margin-bottom:8px;
+  background:var(--surface-2);border:1px solid var(--border);
+  border-radius:15px;
+}
+.brow:last-child{margin-bottom:0}
+.brank{
+  grid-row:1 / 3;
+  width:26px;height:26px;border-radius:9px;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--surface-solid);color:var(--muted);
+  font-size:12px;font-weight:800;border:1px solid var(--border);
+}
+.brank.top{border-color:transparent}
+.brow:nth-child(1) .brank.top{background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#fff;box-shadow:0 4px 12px rgba(245,158,11,.35)}
+.brow:nth-child(2) .brank.top{background:linear-gradient(135deg,#64748b,#94a3b8);color:#fff;box-shadow:0 4px 12px rgba(100,116,139,.3)}
+.brow:nth-child(3) .brank.top{background:linear-gradient(135deg,#c2410c,#ea580c);color:#fff;box-shadow:0 4px 12px rgba(234,88,12,.3)}
+.bname{
+  grid-column:2;grid-row:1;
+  min-width:0;font-size:13px;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.bname .wl{
+  display:inline-block;font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:99px;margin-left:6px;
+  background:var(--ok-soft);color:var(--ok);vertical-align:middle;
+}
+.bcnt{
+  grid-column:3;grid-row:1;
+  font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;
+  color:var(--text);
+}
+.bbar{
+  grid-column:2 / 4;grid-row:2;
+  width:100%;height:6px;border-radius:99px;
+  background:var(--surface-hover);overflow:hidden;
+}
+.bbar i{
+  display:block;height:100%;border-radius:99px;
+  background:var(--accent-grad);transition:width .4s cubic-bezier(.22,1,.36,1);
+}
+
+/* ── 终端窗口日志区 ── */
+.toolbar{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.term-shell{
+  border-radius:18px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.08);
+  background:var(--term-bg);
+  box-shadow:0 14px 32px rgba(0,0,0,.28);
+}
+.term-bar{
+  display:flex;align-items:center;gap:7px;
+  padding:10px 14px;background:var(--term-bar);
+  border-bottom:1px solid rgba(255,255,255,.06);
+}
+.term-bar span{width:9px;height:9px;border-radius:50%;display:block}
+.term-bar span:nth-child(1){background:#ff5f56}
+.term-bar span:nth-child(2){background:#ffbd2e}
+.term-bar span:nth-child(3){background:#27c93f}
+.term-bar b{
+  margin-left:6px;font-size:11px;font-weight:600;color:#64748b;
+  font-family:"JetBrains Mono",ui-monospace,monospace;
+}
+pre{
+  background:transparent;color:var(--term-text);
+  padding:14px 16px;
+  font:11.5px/1.7 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:pre-wrap;word-break:break-all;
+  max-height:430px;overflow:auto;
+}
+
+/* 停用提示条 */
+#psg-offhint{
+  background:var(--warn-soft);color:var(--warn);
+  padding:11px 14px;border-radius:14px;margin:12px 0 0;
+  font-weight:600;border:1px solid rgba(245,158,11,.22);
+}
+
+/* ── 底部液态玻璃悬浮 Dock ── */
+.tabs{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:max(16px,env(safe-area-inset-bottom));
+  z-index:40;width:min(calc(100% - 32px),380px);
+  display:flex;gap:6px;padding:6px;
+  background:var(--glass);
+  backdrop-filter:blur(26px) saturate(180%);
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  border:1px solid var(--border);
+  border-radius:99px;
+  box-shadow:var(--shadow-dock),var(--specular);
+}
+.tabs button{
+  flex:1;border:0;border-radius:99px;padding:10px 8px;
+  background:transparent;color:var(--muted);
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  font-size:12.5px;font-weight:700;cursor:pointer;
+  transition:all .26s cubic-bezier(.22,1,.36,1);
+}
+.tabs button svg{width:17px;height:17px;stroke-width:2.2;flex:none}
+.tabs button.on{
+  background:var(--accent-grad);color:#fff;
+  box-shadow:0 6px 18px -4px rgba(14,165,233,.55);
+}
+
+/* 页脚 */
+footer{
+  text-align:center;font-size:11px;color:var(--muted);
+  margin-top:22px;line-height:1.75;padding:0 12px;opacity:.85;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="logo">☾</div>
+    <div class="logo"><i data-lucide="moon-star"></i></div>
     <div class="heading">
       <h1>深度睡眠 · 省电守卫</h1>
       <div class="sub">两项独立功能 · 不改 CPU/GPU 频率 · 不碰系统调度</div>
     </div>
     <div class="theme">
-      <button id="auto" title="跟随系统">◐</button>
-      <button id="light" title="浅色">☀</button>
-      <button id="dark" title="深色">☾</button>
+      <button id="auto" title="跟随系统"><i data-lucide="monitor"></i></button>
+      <button id="light" title="浅色"><i data-lucide="sun"></i></button>
+      <button id="dark" title="深色"><i data-lucide="moon"></i></button>
     </div>
   </header>
 
-  <div id="notice" hidden></div>
-
-  <nav class="tabs">
-    <button class="on" data-tab="ds">深度睡眠</button>
-    <button data-tab="psg">省电守卫</button>
-    <button data-tab="log">日志</button>
-  </nav>
+  <div id="notice" hidden onclick="this.hidden=true" title="点击关闭"></div>
 
   <!-- 深度睡眠 -->
   <section id="page-ds">
-    <div class="card">
+    <div class="card hero">
       <div id="ds-status" class="status"><span class="dot"></span><span>读取中…</span></div>
       <div class="grid">
-        <div class="kv"><div class="k">守护进程</div><div class="v" id="ds-alive">-</div></div>
-        <div class="kv"><div class="k">Doze 状态</div><div class="v" id="ds-active">-</div></div>
-        <div class="kv"><div class="k">当次唤醒</div><div class="v" id="ds-wakes">-</div></div>
-        <div class="kv"><div class="k">累计唤醒</div><div class="v" id="ds-total">-</div></div>
+        <div class="kv">
+          <div class="k"><span>守护进程</span><i data-lucide="cpu"></i></div>
+          <div class="v" id="ds-alive">-</div>
+        </div>
+        <div class="kv">
+          <div class="k"><span>Doze 状态</span><i data-lucide="sparkles"></i></div>
+          <div class="v" id="ds-active">-</div>
+        </div>
+        <div class="kv">
+          <div class="k"><span>当次唤醒</span><i data-lucide="bell-ring"></i></div>
+          <div class="v" id="ds-wakes">-</div>
+        </div>
+        <div class="kv">
+          <div class="k"><span>累计唤醒</span><i data-lucide="bar-chart-3"></i></div>
+          <div class="v" id="ds-total">-</div>
+        </div>
       </div>
       <div class="row">
         <div class="label"><b>自动深度睡眠</b><span>熄屏满 60 秒进入 Doze，亮屏或插电立即退出</span></div>
@@ -197,28 +566,38 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
     </div>
 
     <div class="card">
-      <h2>永久豁免</h2>
+      <div class="card-head">
+        <span class="card-ic"><i data-lucide="shield-check"></i></span>
+        <h2>永久豁免</h2>
+      </div>
       <div class="hint">名单里的应用深睡时仍可被唤醒。默认已加入本机已安装的通讯/健康类应用。</div>
       <div class="searchrow">
-        <input class="txt" id="ds-q" placeholder="输入应用名或包名，实时筛选" autocomplete="off">
+        <span class="s-ic"><i data-lucide="search"></i></span>
+        <input class="txt" id="ds-q" placeholder="搜索应用名或包名，点击即加入…" autocomplete="off">
       </div>
       <div class="results" id="ds-results"></div>
       <div id="ds-white"></div>
     </div>
 
     <div class="card">
-      <h2>唤醒榜</h2>
+      <div class="card-head">
+        <span class="card-ic"><i data-lucide="flame"></i></span>
+        <h2>唤醒榜</h2>
+      </div>
       <div class="hint">深睡期间各应用把系统叫醒的次数；白名单应用被唤醒属正常。</div>
       <div class="boardtabs">
-        <button class="on" data-board="run">当次</button>
-        <button data-board="cur">累计</button>
+        <button class="on" data-board="run">当次统计</button>
+        <button data-board="cur">累计排行</button>
       </div>
       <div id="ds-board"></div>
-      <div class="hint" id="ds-since" style="margin:8px 0 0"></div>
+      <div class="hint" id="ds-since" style="margin:12px 0 0;text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px"></div>
     </div>
 
     <div class="card">
-      <h2>维护</h2>
+      <div class="card-head" style="margin-bottom:6px">
+        <span class="card-ic"><i data-lucide="sliders-horizontal"></i></span>
+        <h2>维护控制</h2>
+      </div>
       <div class="row">
         <div class="label"><b>暂停 / 恢复</b><span>暂停时守护退出并还原 Doze，看门狗也不再拉起</span></div>
         <button class="btn" id="ds-pause">暂停</button>
@@ -232,13 +611,25 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
 
   <!-- 省电守卫 -->
   <section id="page-psg" hidden>
-    <div class="card">
+    <div class="card hero">
       <div id="psg-status" class="status"><span class="dot"></span><span>读取中…</span></div>
       <div class="grid">
-        <div class="kv"><div class="k">系统省电模式</div><div class="v" id="psg-saver">-</div></div>
-        <div class="kv"><div class="k">充电状态</div><div class="v" id="psg-charge">-</div></div>
-        <div class="kv"><div class="k">名单应用</div><div class="v" id="psg-count">-</div></div>
-        <div class="kv"><div class="k">运行中</div><div class="v" id="psg-running">-</div></div>
+        <div class="kv">
+          <div class="k"><span>系统省电模式</span><i data-lucide="battery-charging"></i></div>
+          <div class="v" id="psg-saver">-</div>
+        </div>
+        <div class="kv">
+          <div class="k"><span>充电状态</span><i data-lucide="plug-zap"></i></div>
+          <div class="v" id="psg-charge">-</div>
+        </div>
+        <div class="kv">
+          <div class="k"><span>名单应用</span><i data-lucide="layers"></i></div>
+          <div class="v" id="psg-count">-</div>
+        </div>
+        <div class="kv">
+          <div class="k"><span>运行中</span><i data-lucide="activity"></i></div>
+          <div class="v" id="psg-running">-</div>
+        </div>
       </div>
       <div class="row">
         <div class="label"><b>启用省电守卫</b><span>关闭后守护退出，系统省电模式完全交回系统</span></div>
@@ -252,10 +643,14 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
     </div>
 
     <div class="card">
-      <h2>名单应用</h2>
+      <div class="card-head">
+        <span class="card-ic"><i data-lucide="app-window"></i></span>
+        <h2>名单应用</h2>
+      </div>
       <div class="hint">名单内应用有进程时关闭系统省电模式，全部退出后 5 秒恢复。</div>
       <div class="searchrow">
-        <input class="txt" id="psg-q" placeholder="输入应用名或包名，实时筛选" autocomplete="off">
+        <span class="s-ic"><i data-lucide="search"></i></span>
+        <input class="txt" id="psg-q" placeholder="搜索应用名或包名，点击即加入…" autocomplete="off">
       </div>
       <div class="results" id="psg-results"></div>
       <div id="psg-list"></div>
@@ -265,7 +660,10 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
   <!-- 日志 -->
   <section id="page-log" hidden>
     <div class="card">
-      <h2>运行日志</h2>
+      <div class="card-head">
+        <span class="card-ic"><i data-lucide="terminal"></i></span>
+        <h2>运行日志</h2>
+      </div>
       <div class="hint">三路日志分别来自关键事件、深睡守护和省电守卫。</div>
       <div class="logtabs">
         <button class="on" data-src="service">关键</button>
@@ -277,15 +675,35 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
         <button class="btn mini danger" id="log-clear-one">清空当前</button>
         <button class="btn mini danger" id="log-clear-all">清空全部</button>
       </div>
-      <pre id="logbox">读取中…</pre>
+      <div class="term-shell">
+        <div class="term-bar">
+          <span></span><span></span><span></span>
+          <b>daemon.log — tail -n 200</b>
+        </div>
+        <pre id="logbox">读取中…</pre>
+      </div>
     </div>
   </section>
 
   <footer id="foot">正在检测模块…</footer>
 </div>
 
+<!-- 底部悬浮液态玻璃导航栏 -->
+<nav class="tabs">
+  <button class="on" data-tab="ds"><i data-lucide="moon"></i><span>深睡</span></button>
+  <button data-tab="psg"><i data-lucide="zap"></i><span>守卫</span></button>
+  <button data-tab="log"><i data-lucide="terminal"></i><span>日志</span></button>
+</nav>
+
 <script>
 'use strict';
+/* ── 图标渲染（CDN 离线时自动跳过） ───────────────────────────── */
+window.addEventListener('DOMContentLoaded',()=>{
+  if(window.lucide&&typeof window.lucide.createIcons==='function'){
+    window.lucide.createIcons();
+  }
+});
+
 /* ── root 桥：新版 KernelSU → 旧版 ksu → MM → Magisk ───────────── */
 const MODID='deep_sleep';
 const ROOTS=['/data/adb/modules','/data/adb/ap/modules'];
