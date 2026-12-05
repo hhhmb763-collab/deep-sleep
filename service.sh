@@ -21,7 +21,7 @@ PAUSE="$DATA/pause"
 DS_PID="$DATA/run/dsleep.pid"
 DS_SH="$MODDIR/scripts/deep_sleep.sh"
 
-[ -f "$PAUSE" ] && exit 0
+# 注意：PAUSE 只停深睡，不能在这里 exit —— 省电守卫是独立功能，暂停深睡不该连它一起停。
 # 安全模式：数据目录里放 safemode 文件就不再启动；删掉它再重启恢复。
 [ -f "$DATA/safemode" ] && exit 0
 
@@ -96,6 +96,7 @@ ds_alive() {
 
 ds_start() {
   [ -f "$DS_SH" ] || return 0
+  [ -f "$PAUSE" ] && return 0
   # 外部墓碑已接管 Doze/冻结：本模块不再拉起深睡进程，避免抢白名单。
   if [ -d "/data/adb/modules/NoActive" ] || [ -d "/data/adb/modules/noactive" ]; then
     return 0
@@ -114,6 +115,45 @@ ds_start() {
     setsid sh "$DS_SH" >/dev/null 2>&1 < /dev/null &
   else
     nohup sh "$DS_SH" >/dev/null 2>&1 < /dev/null &
+  fi
+}
+
+# ── 省电守卫 ────────────────────────────────────────────────────
+# 与深睡完全独立：各自一个总开关，可以只开一个，也可以两个都关。
+PSG_SH="$MODDIR/bin/supervisor.sh"
+PSG_DATA=/data/adb/powersave_guard
+PSG_CONF="$PSG_DATA/config.conf"
+
+# 总开关：配置文件不存在时按开启处理（老用户升级后行为不变）。
+psg_wanted() {
+  [ -f "$PSG_SH" ] || return 1
+  [ -f "$PSG_CONF" ] || return 0
+  _pe=$(awk '
+    /^[[:space:]]*enable[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=/, "", v); sub(/#.*/, "", v)
+      gsub(/[[:space:]]/, "", v); print v; exit
+    }' "$PSG_CONF" 2>/dev/null)
+  [ "$_pe" != "0" ]
+}
+
+psg_alive() {
+  _sp=$(cat "$PSG_DATA/state/supervisor.pid" 2>/dev/null)
+  case "$_sp" in ''|*[!0-9]*) return 1 ;; esac
+  [ -d "/proc/$_sp" ] || return 1
+  tr '\0' ' ' < "/proc/$_sp/cmdline" 2>/dev/null | grep -q 'supervisor\.sh'
+}
+
+psg_start() {
+  psg_wanted || return 0
+  psg_alive && return 0
+  mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
+  chmod 700 "$PSG_DATA" 2>/dev/null
+  if [ -x /data/adb/ksu/bin/busybox ]; then
+    /data/adb/ksu/bin/busybox setsid sh "$PSG_SH" >/dev/null 2>&1 &
+  elif command -v setsid >/dev/null 2>&1; then
+    setsid sh "$PSG_SH" >/dev/null 2>&1 < /dev/null &
+  else
+    ( sh "$PSG_SH" >/dev/null 2>&1 & )
   fi
 }
 
@@ -142,28 +182,19 @@ ds_start() {
   fi
 
   # ── 省电守卫 ────────────────────────────────────────────────
-  # supervisor.sh 自带看门狗循环，这里只负责开机拉起一次。
+  # supervisor.sh 自带看门狗循环；这里只负责拉起与总开关判断。
   # 数据目录沿用 /data/adb/powersave_guard，老名单升级后不丢。
-  PSG_SH="$MODDIR/bin/supervisor.sh"
-  PSG_DATA=/data/adb/powersave_guard
-  if [ -f "$PSG_SH" ]; then
-    mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
-    chmod 700 "$PSG_DATA" 2>/dev/null
-    pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
-    pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
-    "$SLEEP" 1
-    if [ -x /data/adb/ksu/bin/busybox ]; then
-      /data/adb/ksu/bin/busybox setsid sh "$PSG_SH" >/dev/null 2>&1 &
-    else
-      ( sh "$PSG_SH" >/dev/null 2>&1 & )
-    fi
-  fi
+  pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
+  pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
+  "$SLEEP" 1
+  psg_start
 
   ds_start
   while true; do
     [ -f "$MODDIR/remove" ] && exit 0
     [ -f "$MODDIR/disable" ] && exit 0
     [ ! -f "$PAUSE" ] && ds_start
+    psg_start
     "$SLEEP" 60
   done
 ) &

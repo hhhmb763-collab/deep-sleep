@@ -28,6 +28,7 @@ LOG_DIR="$DATA_DIR/log"
 LOG_FILE="$LOG_DIR/daemon.log"
 RUNTIME_FILE="$STATE_DIR/runtime"
 PID_FILE="$STATE_DIR/daemon.pid"
+SUP_PID_FILE="$STATE_DIR/supervisor.pid"
 FIFO_FILE="$STATE_DIR/events.fifo"
 
 PROC="${PROC:-/proc}"
@@ -94,12 +95,19 @@ psg_kick() {
     timeout 1 sh -c "echo kick >> '$FIFO_FILE'" >/dev/null 2>&1
 }
 
-# 读取配置（目前只有充电规则开关一项）；纯内建解析
+# 读取配置：总开关 enable 与充电规则 charge_off；纯内建解析
+# 没有配置文件时按默认（启用 + 充电时关闭省电）处理，老用户升级后行为不变。
 psg_cfg_load() {
+    PSG_ENABLED=1
     CHARGE_OFF=1
     [ -f "$CONF_FILE" ] || return 0
     while IFS= read -r _psg_l; do
         case "$_psg_l" in
+            enable=*)
+                _psg_v=${_psg_l#enable=}
+                _psg_v=${_psg_v%%[!0-9]*}
+                case "$_psg_v" in 0|1) PSG_ENABLED=$_psg_v ;; esac
+                ;;
             charge_off=*)
                 _psg_v=${_psg_l#charge_off=}
                 _psg_v=${_psg_v%%[!0-9]*}     # 只保留数字前缀（顺带去掉空白/回车）

@@ -279,15 +279,14 @@ ds_sms_pkg() {
     return 1
 }
 
-# 闹钟守卫：时钟类应用有 ALARM_GUARD_SEC 内要响的闹钟时，不进入深睡。
-# 只认 dumpsys alarm 里带 alarmclock/deskclock 的 Alarm{} 行，取 origWhen。
-# 这样"每天都设闹钟"也不会导致整晚不深睡：只让路闹钟前半小时。
+# 闹钟守卫：时钟/日历/待办类应用有 ALARM_GUARD_SEC 内要响的闹钟时，不进入深睡。
+# 按 Alarm{} 行里的包名/组件关键字识别，取 origWhen；只让路临近的一次。
 ds_alarm_soon() {
     local nows
     nows=$(now)
     timeout 3 dumpsys alarm 2>/dev/null | awk -v now="$nows" -v win="$ALARM_GUARD_SEC" '
         /Alarm\{/ {
-            if ($0 !~ /alarmclock|deskclock|AlarmClock/) next
+            if (tolower($0) !~ /alarmclock|deskclock|calendar|reminder|todo|task/) next
             if (!match($0, /origWhen[ =][0-9]+/)) next
             s = substr($0, RSTART, RLENGTH)
             sub(/^origWhen[ =]/, "", s)
@@ -845,7 +844,7 @@ ds_freeze_restore_if_any() {
 }
 
 # 排除名单：用户永久豁免、输入法、桌面、无障碍、VPN、当前前台、满血/熄屏也封顶、
-# 正在放媒体的应用、本模块/管理器和 Scene（后者负责耗电统计，冻了就断档）。
+# 正在放媒体的应用、本模块/管理器和耗电统计工具（冻了就断档）。
 DS_FREEZE_SKIP=""
 
 
@@ -1054,7 +1053,7 @@ ds_policy_migrate() {
     return 0
 }
 
-# V3：音乐/健康/Scene 之前整包 white= 也被注入 Doze 白名单；force-idle 后这些
+# 音乐/健康/耗电统计工具不能整包 white= 注入 Doze 白名单；force-idle 后这些
 # 应用仍能跑，抵消了 Doze。迁到 nice=：不冻结，但不进 Doze；正在播放的音乐由
 # 媒体检测临时加白。系统关键包（com.android./厂商前缀）仍保留 white= + Doze。
 ds_policy_migrate_v3() {
@@ -1103,7 +1102,7 @@ ds_policy_migrate_v3() {
     done
     printf '%s\n' "policy_v3 $(now)" > "$marker" 2>/dev/null
     ds_conf_raw=""
-    log_ds "深睡策略已迁移：音乐/健康/Scene 移出 Doze 白名单（改为保活）"
+    log_ds "深睡策略已迁移：音乐/健康/耗电统计工具移出 Doze 白名单（改为保活）"
     return 0
 }
 
@@ -1586,7 +1585,12 @@ ds_shutdown() {
     [ "$ds_shut" = "1" ] && exit 0
     ds_shut=1
     [ -n "$ds_wait_pid" ] && ds_kill_children "$ds_wait_pid"
-    [ "$ds_active" = "1" ] && ds_exit "停止"
+    if [ "$ds_active" = "1" ]; then
+        ds_exit "停止"
+    elif [ "$ds_loop_started" = "1" ]; then
+        # 没在 Doze 里时原本一条日志都没有，用户看不出守护是不是真停了。
+        log_ds "已退出（停止），本次未进入 Doze"
+    fi
     # 入口失败/账本残留时也兜底还原；先解冻，再恢复冻结期间写不进去的 appops。
     ds_freeze_restore_if_any
     ds_ops_restore_if_any
@@ -1598,10 +1602,37 @@ ds_shutdown() {
     exit 0
 }
 
+# 新装时装机脚本没跑成（pm 不可用/管理器提前结束）也补一次内置豁免；
+# base 存在就说明已处理过，用户后来删掉的条目不会被重新塞回。
+ds_builtin_white_once() {
+    local root="$1" new base inst pkg n=0
+    new="$root/scripts/builtin_white.txt"
+    base="$CONF_DIR/builtin_white.base.txt"
+    [ -f "$new" ] && [ -f "$DSLEEP_CONF" ] && [ ! -f "$base" ] || return 0
+    inst="$CONF_DIR/.bwinst.$$"
+    pm list packages --user all 2>/dev/null | sed -n 's/^package://p' \
+        | awk '{print $1}' | tr -d '\r' | sort -u > "$inst" 2>/dev/null
+    [ -s "$inst" ] || { rm -f "$inst"; return 0; }
+    [ -n "$(tail -c 1 "$DSLEEP_CONF" 2>/dev/null)" ] && printf '\n' >> "$DSLEEP_CONF"
+    while IFS= read -r pkg; do
+        case "$pkg" in ''|*[!A-Za-z0-9._]*) continue ;; esac
+        grep -Fqx -- "$pkg" "$inst" 2>/dev/null || continue
+        grep -Fxq -- "white=$pkg" "$DSLEEP_CONF" 2>/dev/null && continue
+        printf 'white=%s\n' "$pkg" >> "$DSLEEP_CONF" 2>/dev/null && n=$((n + 1))
+    done <<EOF
+$(sed -n 's/^[[:space:]]*\([A-Za-z0-9_][A-Za-z0-9_.]*\).*/\1/p' "$new" | sort -u)
+EOF
+    rm -f "$inst"
+    cp -f "$new" "$base" 2>/dev/null
+    [ "$n" -gt 0 ] && log_ds "内置永久豁免已补入：$n 个"
+    return 0
+}
+
 ds_main() {
     mkdir -p "$CONF_DIR/run" 2>/dev/null
     ds_alive_pid && exit 0
     ds_shut=0
+    ds_loop_started=0
     ds_lock_acquire || exit 0
     echo $$ > "$PIDFILE" 2>/dev/null
     trap 'ds_shutdown' 0 1 2 3 15
@@ -1612,6 +1643,8 @@ ds_main() {
         log_ds "检测到 NoActive 墓碑，深睡不接管 Doze"
         exit 0
     fi
+    ds_builtin_white_once "$(cd "${0%/*}/.." 2>/dev/null && pwd)"
+    ds_conf_load
     # 深睡开关关闭时只做退出清理（冻结/appops 账本），绝不改 Doze 白名单。
     if [ "$ds_enabled" != "1" ]; then
         log_ds "深睡开关关闭，跳过 Doze 策略迁移"
@@ -1634,6 +1667,8 @@ ds_main() {
     ds_log_trim
     ds_wait_pid=""
     rm -f "$DS_EVENT_TMP" "$DS_EVENT_FIFO" 2>/dev/null
+    ds_loop_started=1
+    log_ds "深睡守护已启动（pid=$$），等待熄屏"
     while true; do
         ds_quit=0
         ds_tick

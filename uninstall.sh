@@ -69,6 +69,7 @@ pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
 sleep 1
 cmd power set-mode 1 >/dev/null 2>&1 || settings put global low_power 1 >/dev/null 2>&1
 rm -f /data/adb/powersave_guard/state/daemon.pid \
+      /data/adb/powersave_guard/state/supervisor.pid \
       /data/adb/powersave_guard/state/events.fifo \
       /data/adb/powersave_guard/state/runtime 2>/dev/null
 rm -rf /data/adb/powersave_guard/log 2>/dev/null

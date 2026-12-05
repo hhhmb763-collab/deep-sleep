@@ -68,7 +68,16 @@ fi
 # 3) 省电守卫：停旧的 supervisor/daemon，按新脚本重新拉起。
 PSG_SH="$MODDIR/bin/supervisor.sh"
 PSG_DATA=/data/adb/powersave_guard
-if [ -f "$PSG_SH" ] && [ ! -f "$PAUSE" ]; then
+# 只看省电守卫自己的总开关：深睡暂停/关闭与它无关。
+_psg_en=1
+if [ -f "$PSG_DATA/config.conf" ]; then
+  _psg_en=$(awk '
+    /^[[:space:]]*enable[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=/, "", v); sub(/#.*/, "", v)
+      gsub(/[[:space:]]/, "", v); print v; exit
+    }' "$PSG_DATA/config.conf" 2>/dev/null)
+fi
+if [ -f "$PSG_SH" ] && [ "$_psg_en" != "0" ]; then
   mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
   pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
   pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null

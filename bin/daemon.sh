@@ -215,6 +215,13 @@ evaluate() {
 psg_pkgs_load
 psg_cfg_load
 
+# 总开关关着就不该有守护在跑：它会把省电模式按名单一直关掉。
+if [ "$PSG_ENABLED" != "1" ]; then
+    psg_log "省电守卫已关闭，守护不启动"
+    rm -f "$PID_FILE" 2>/dev/null
+    exit 0
+fi
+
 rm -f "$FIFO_FILE" 2>/dev/null
 if mkfifo "$FIFO_FILE" 2>/dev/null; then
     exec 3<>"$FIFO_FILE"
@@ -301,8 +308,24 @@ while :; do
         _need=1
     fi
 
+    _psg_prev_en=$PSG_ENABLED
     _psg_prev=$CHARGE_OFF
     psg_cfg_load
+    # 用户在 WebUI 关掉了总开关：先把手里的省电模式交回系统，再退出。
+    if [ "$_psg_prev_en" = "1" ] && [ "$PSG_ENABLED" != "1" ]; then
+        case "$SCENE" in
+            running|charging)
+                if ensure_on; then psg_log "省电守卫已关闭，已恢复省电模式"; fi
+                ;;
+        esac
+        SCENE=disabled
+        SCENE_PKG=""
+        write_runtime
+        psg_log "省电守卫已关闭，守护退出"
+        [ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null
+        rm -f "$FIFO_FILE" "$PID_FILE" "$RUNTIME_FILE".tmp* 2>/dev/null
+        exit 0
+    fi
     if [ "$_psg_prev" != "$CHARGE_OFF" ]; then
         psg_log "配置已更新 充电规则=${CHARGE_OFF}"
         SAVER_CACHE=-1

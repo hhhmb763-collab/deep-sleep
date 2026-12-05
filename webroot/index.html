@@ -6,6 +6,15 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="color-scheme" content="light dark">
 <title>深度睡眠 · 省电守卫</title>
+<script>
+/* 主题默认跟随系统：在解析样式前就把属性定下来，避免先闪一下浅色。 */
+(function(){
+  var t="auto";
+  try{t=localStorage.getItem("ds_theme")||"auto";}catch(e){}
+  var dark=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(dark?"dark":"light"));
+})();
+</script>
 <style>
 :root{
   --bg:#f5f7f9; --surface:#ffffff; --soft:#eef2f5;
@@ -140,7 +149,7 @@ input.txt:focus{border-color:var(--accent)}
 .logtabs button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 pre{background:var(--soft);border-radius:11px;padding:12px;font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;
   white-space:pre-wrap;word-break:break-all;max-height:380px;overflow:auto;color:var(--muted)}
-.toolbar{display:flex;justify-content:flex-end;margin-bottom:8px}
+.toolbar{display:flex;justify-content:flex-end;gap:6px;margin-bottom:8px}
 
 /* 错误提示 / 页脚 */
 #notice{background:var(--accent-soft);border-radius:11px;padding:11px 13px;font-size:12.5px;
@@ -157,6 +166,7 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
       <div class="sub">两项独立功能 · 不改 CPU/GPU 频率 · 不碰系统调度</div>
     </div>
     <div class="theme">
+      <button id="auto" title="跟随系统">◐</button>
       <button id="light" title="浅色">☀</button>
       <button id="dark" title="深色">☾</button>
     </div>
@@ -231,9 +241,14 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
         <div class="kv"><div class="k">运行中</div><div class="v" id="psg-running">-</div></div>
       </div>
       <div class="row">
+        <div class="label"><b>启用省电守卫</b><span>关闭后守护退出，系统省电模式完全交回系统</span></div>
+        <label class="sw"><input type="checkbox" id="psg-enable"><i></i></label>
+      </div>
+      <div class="row">
         <div class="label"><b>充电时关闭省电模式</b><span>插电自动关闭，拔掉后恢复；优先级高于名单</span></div>
         <label class="sw"><input type="checkbox" id="psg-switch"><i></i></label>
       </div>
+      <div class="hint" id="psg-offhint" hidden>省电守卫已关闭：名单与下面这条充电规则会原样保存，重新启用后继续按它们生效。</div>
     </div>
 
     <div class="card">
@@ -257,7 +272,11 @@ footer{text-align:center;font-size:10.5px;color:var(--muted);margin-top:18px;lin
         <button data-src="sleep">深睡</button>
         <button data-src="psg">省电守卫</button>
       </div>
-      <div class="toolbar"><button class="btn mini" id="log-refresh">刷新</button></div>
+      <div class="toolbar">
+        <button class="btn mini" id="log-refresh">刷新</button>
+        <button class="btn mini danger" id="log-clear-one">清空当前</button>
+        <button class="btn mini danger" id="log-clear-all">清空全部</button>
+      </div>
       <pre id="logbox">读取中…</pre>
     </div>
   </section>
@@ -385,18 +404,24 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const $=document.querySelector.bind(document);
 
 /* ── 主题 ─────────────────────────────────────────────────────── */
+const mqDark=matchMedia('(prefers-color-scheme: dark)');
+function storedTheme(){try{return localStorage.getItem('ds_theme')||'auto';}catch(e){return 'auto';}}
 function setTheme(t){
-  document.documentElement.setAttribute('data-theme',t);
-  document.getElementById('light').classList.toggle('on',t==='light');
-  document.getElementById('dark').classList.toggle('on',t==='dark');
+  const dark=t==='dark'||(t!=='light'&&mqDark.matches);
+  document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+  [['auto','auto'],['light','light'],['dark','dark']].forEach(([id,v])=>{
+    document.getElementById(id).classList.toggle('on',t===v);
+  });
   try{localStorage.setItem('ds_theme',t);}catch(e){}
 }
-(function(){
-  let t;try{t=localStorage.getItem('ds_theme');}catch(e){}
-  setTheme(t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
-})();
+setTheme(storedTheme());
+document.getElementById('auto').onclick=()=>setTheme('auto');
 document.getElementById('light').onclick=()=>setTheme('light');
 document.getElementById('dark').onclick=()=>setTheme('dark');
+// 跟随系统时，系统切深浅色立刻同步。
+const onSysTheme=()=>{if(storedTheme()==='auto')setTheme('auto');};
+if(mqDark.addEventListener)mqDark.addEventListener('change',onSysTheme);
+else if(mqDark.addListener)mqDark.addListener(onSysTheme);
 
 /* ── 标签切换 ─────────────────────────────────────────────────── */
 let tab='ds';
@@ -411,7 +436,7 @@ document.querySelectorAll('.tabs button').forEach(b=>{
 });
 
 /* ── 深度睡眠 ─────────────────────────────────────────────────── */
-let dsInfo={},whites=[],boardTab='run';
+let dsInfo={},whites=[],boardTab='run',dsBusy=false;
 function parseBoard(v){
   if(!v)return [];
   return v.split(',').map(x=>{
@@ -453,7 +478,8 @@ function renderDS(d){
   $('#ds-wakes').textContent=String((d.dsw||'').split(',').filter(Boolean).length);
   $('#ds-total').textContent=String((d.dswc||'').split(',').filter(Boolean).length);
   renderBoard(d);
-  $('#ds-switch').checked=en;
+  // 同样是防轮询回拨：开关请求在飞行时不覆盖用户的操作。
+  if(!dsBusy)$('#ds-switch').checked=en;
   $('#ds-pause').textContent=d.paused==='1'?'恢复':'暂停';
   const w=d.white;
   whites=Array.isArray(w)?w:(w?[w]:[]);
@@ -476,8 +502,11 @@ async function loadDS(){
 }
 $('#ds-switch').onchange=async e=>{
   const v=e.target.checked?'1':'0';
-  try{await api('ds_set','enable',v);await loadDS();notice(v==='1'?'已开启深度睡眠':'已关闭深度睡眠');}
+  dsBusy=true;
+  try{await api('ds_set','enable',v);notice(v==='1'?'已开启深度睡眠':'已关闭深度睡眠');}
   catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
+  dsBusy=false;
+  await loadDS();
 };
 $('#ds-pause').onclick=async()=>{
   try{await api(dsInfo.paused==='1'?'resume':'pause');await loadDS();}catch(e){notice(e.message,'var(--err)');}
@@ -487,19 +516,25 @@ $('#ds-safe').onclick=async()=>{
 };
 
 /* ── 省电守卫 ─────────────────────────────────────────────────── */
-let psgInfo={},psgRuns={};
+let psgInfo={},psgRuns={},psgBusy=false;
 function renderPSG(s,runs){
   psgInfo=s;psgRuns=runs;
+  const en=s.enable!=='0';
   const on=s.daemon==='1';
   const st=$('#psg-status');
-  st.className='status '+(on?'on':'off');
-  st.lastElementChild.textContent=on?'守卫运行中':(s.daemon_pid?'守护未运行':'守护未启动');
+  st.className='status '+(!en?'off':on?'on':'idle');
+  st.lastElementChild.textContent=!en?'省电守卫已关闭':on?'守卫运行中':'守护未启动';
+  // 请求还没回来时别让 3 秒轮询把用户刚拨的开关拨回去（看起来就是“拨不动”）。
+  if(!psgBusy){
+    $('#psg-enable').checked=en;
+    $('#psg-switch').checked=s.charge_off==='1';
+  }
+  $('#psg-offhint').hidden=en;
   $('#psg-saver').textContent=s.saver==='1'?'已开启':s.saver==='0'?'已关闭':'未知';
   $('#psg-saver').className='v'+(s.saver==='1'?' ok':s.saver==='0'?' warn':'');
   $('#psg-charge').textContent=s.charging==='1'?'充电中':'未充电';
   $('#psg-count').textContent=s.targets||'0';
   $('#psg-running').textContent=Object.values(runs).filter(v=>v==='running').length;
-  $('#psg-switch').checked=s.charge_off==='1';
   const list=(s.target_list||'').split(',').filter(Boolean);
   const box=$('#psg-list');
   box.innerHTML=list.length
@@ -523,10 +558,23 @@ async function loadPSG(){
     renderPSG(s,runs);
   }catch(e){notice(e.message,'var(--err)');}
 }
+$('#psg-enable').onchange=async e=>{
+  const v=e.target.checked?'1':'0';
+  psgBusy=true;
+  try{
+    await api('psg_set','enable',v);
+    notice(v==='1'?'已开启省电守卫':'已关闭省电守卫');
+  }catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
+  psgBusy=false;
+  await loadPSG();
+};
 $('#psg-switch').onchange=async e=>{
   const v=e.target.checked?'1':'0';
-  try{await api('psg_set','charge_off',v);await loadPSG();notice(v==='1'?'充电时关闭省电：开':'充电时关闭省电：关');}
+  psgBusy=true;
+  try{await api('psg_set','charge_off',v);notice(v==='1'?'充电时关闭省电：开':'充电时关闭省电：关');}
   catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
+  psgBusy=false;
+  await loadPSG();
 };
 
 /* ── 共享应用搜索：实时过滤 + 应用名/包名双匹配 ───────────────── */
@@ -645,11 +693,30 @@ document.querySelectorAll('.logtabs button').forEach(b=>b.onclick=()=>{
   loadLog();
 });
 $('#log-refresh').onclick=loadLog;
+// 清空日志要二次确认：3 秒内再点一次才执行，防误触。
+let clearArmed='';
+function clearLogs(src,btn){
+  const label=src==='all'?'清空全部':'清空当前';
+  if(clearArmed===src){
+    clearArmed='';btn.textContent=label;
+    (async()=>{
+      try{await api('logs_clear',src);await loadLog();notice(src==='all'?'已清空三路日志':'已清空当前日志');}
+      catch(e){notice(e.message,'var(--err)');}
+    })();
+    return;
+  }
+  clearArmed=src;btn.textContent='再点确认';
+  setTimeout(()=>{
+    if(clearArmed===src){clearArmed='';btn.textContent=label;}
+  },3000);
+}
+$('#log-clear-one').onclick=()=>clearLogs(logSrc,$('#log-clear-one'));
+$('#log-clear-all').onclick=()=>clearLogs('all',$('#log-clear-all'));
 
 /* ── 启动与轮询 ───────────────────────────────────────────────── */
 function refresh(){
-  if(tab==='ds')api('ds_state').then(s=>renderDS({...dsInfo,...kv(s)})).catch(()=>{});
-  else if(tab==='psg')loadPSG();
+  if(tab==='ds'&&!dsBusy)api('ds_state').then(s=>renderDS({...dsInfo,...kv(s)})).catch(()=>{});
+  else if(tab==='psg'&&!psgBusy)loadPSG();
 }
 (async()=>{
   try{renderDS(kv(await api('ds_get')));}catch(e){}

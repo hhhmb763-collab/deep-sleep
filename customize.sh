@@ -107,13 +107,16 @@ mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
 chmod 700 "$PSG_DATA" 2>/dev/null
 if [ ! -f "$PSG_DATA/config.conf" ]; then
   cat > "$PSG_DATA/config.conf" <<'EOF'
+# enable=1 启用省电守卫；=0 关闭（守护退出，系统省电模式交回系统）
+enable=1
 # charge_off=1 插上充电器自动关闭省电模式，拔掉后恢复；=0 关闭该规则
 charge_off=1
 EOF
 fi
 [ -f "$PSG_DATA/packages.txt" ] || : > "$PSG_DATA/packages.txt"
 chmod 600 "$PSG_DATA/config.conf" "$PSG_DATA/packages.txt" 2>/dev/null
-rm -f "$PSG_DATA/state/daemon.pid" "$PSG_DATA/state/events.fifo" "$PSG_DATA/state/runtime" 2>/dev/null
+rm -f "$PSG_DATA/state/daemon.pid" "$PSG_DATA/state/supervisor.pid" \
+      "$PSG_DATA/state/events.fifo" "$PSG_DATA/state/runtime" 2>/dev/null
 
 # ── 申请 KernelSU 热安装 ─────────────────────────────────────────
 # 本模块不写 system/，装完就能用：KernelSU 会用新目录替换模块，

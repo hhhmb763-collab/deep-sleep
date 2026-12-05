@@ -29,6 +29,63 @@ daemon_alive() {
     return 0
 }
 
+# 当前场景是“我们关掉了省电模式”吗？是则交回系统开启。
+psg_saver_hand_back() {
+    _scene=""
+    [ -f "$RUNTIME_FILE" ] || return 0
+    while IFS= read -r _l; do
+        case "$_l" in scene=*) _scene=${_l#scene=} ;; esac
+    done < "$RUNTIME_FILE"
+    case "$_scene" in
+        running|charging) psg_saver_set 1 >/dev/null 2>&1 ;;
+    esac
+    return 0
+}
+
+# 停止守护链：先 supervisor 再 daemon，否则看门狗会立刻把 daemon 拉回来。
+psg_stop_all() {
+    psg_saver_hand_back
+    _sp=""
+    [ -f "$SUP_PID_FILE" ] && read -r _sp < "$SUP_PID_FILE" 2>/dev/null
+    if psg_is_int "$_sp" && [ "$_sp" != "$$" ] && kill -0 "$_sp" 2>/dev/null; then
+        kill "$_sp" 2>/dev/null
+    fi
+    if daemon_alive; then
+        kill "$DAEMON_PID" 2>/dev/null
+        _i=0
+        while [ "$_i" -lt 15 ] && kill -0 "$DAEMON_PID" 2>/dev/null; do
+            sleep 0.2
+            _i=$(( _i + 1 ))
+        done
+        kill -9 "$DAEMON_PID" 2>/dev/null
+    fi
+    rm -f "$PID_FILE" "$SUP_PID_FILE" 2>/dev/null
+    return 0
+}
+
+# 拉起守护链：supervisor 会自己看护 daemon。
+psg_start_all() {
+    daemon_alive && return 0
+    [ -f "$SUP_PID_FILE" ] && {
+        _sp=""
+        read -r _sp < "$SUP_PID_FILE" 2>/dev/null
+        if psg_is_int "$_sp" && kill -0 "$_sp" 2>/dev/null; then return 0; fi
+    }
+    mkdir -p "$STATE_DIR" "$LOG_DIR" 2>/dev/null
+    chmod 700 "$DATA_DIR" 2>/dev/null
+    if command -v setsid >/dev/null 2>&1; then
+        setsid sh "$MODDIR/bin/supervisor.sh" >/dev/null 2>&1 < /dev/null &
+    else
+        nohup sh "$MODDIR/bin/supervisor.sh" >/dev/null 2>&1 < /dev/null &
+    fi
+    _i=0
+    while [ "$_i" -lt 20 ] && ! daemon_alive; do
+        sleep 0.2
+        _i=$(( _i + 1 ))
+    done
+    return 0
+}
+
 cmd_status() {
     _daemon=0
     _pid=""
@@ -84,6 +141,7 @@ cmd_status() {
     echo "saver=$_saver"
     echo "targets=$_cnt"
     echo "target_list=$_list"
+    echo "enable=$PSG_ENABLED"
     echo "charge_off=$CHARGE_OFF"
     echo "charging=$_chg"
     echo "mode=$_r_mode"
@@ -143,6 +201,23 @@ cmd_del() {
 
 cmd_set() {
     case "$1" in
+        enable)
+            case "$2" in
+                0|1) ;;
+                *) echo "err=bad_value"; return 2 ;;
+            esac
+            set_kv enable "$2"
+            psg_cfg_load
+            if [ "$PSG_ENABLED" = "1" ]; then
+                psg_kick
+                psg_start_all
+            else
+                psg_kick
+                psg_stop_all
+            fi
+            echo "ok=set"
+            return 0
+            ;;
         charge_off)
             case "$2" in
                 0|1) ;;

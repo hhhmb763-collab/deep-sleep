@@ -80,6 +80,13 @@ ensure_final_newline() {
 
 # ── 深睡辅助 ────────────────────────────────────────────────────
 
+# 手动开/关时往深睡日志写一行：不走状态机的操作原本一条日志都没有，
+# 页面“深睡”标签会是空的，看不出到底停没停。
+_ds_log() {
+  mkdir -p "$DATA" 2>/dev/null
+  printf '%s %s\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$DS_LOG" 2>/dev/null
+}
+
 _ds_conf_init() {
   mkdir -p "$DATA" "$RUN" 2>/dev/null
   [ -f "$DS_CONF" ] && return 0
@@ -148,6 +155,7 @@ _ds_start() {
   # 等它写出 pid：页面紧接着就读 alive，差这一下会显示成“没在跑”。
   _i=0
   while [ "$_i" -lt 10 ] && [ "$(_ds_alive)" != "1" ]; do sleep 0.2; _i=$((_i + 1)); done
+  _ds_log "已启动深睡守护（手动开启）"
   return 0
 }
 
@@ -160,6 +168,8 @@ _ds_state_active_off() {
 }
 
 _ds_stop() {
+  _why=${1:-手动关闭}
+  _was=0
   _p=$(cat "$DS_PID" 2>/dev/null)
   case "$_p" in
     ''|*[!0-9]*) ;;
@@ -167,6 +177,7 @@ _ds_stop() {
       # 只判数字不够：pid 残留几天后可能已被别的进程回收，会误杀无关进程。
       if [ -d "/proc/$_p" ] \
          && tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'deep_sleep\.sh'; then
+        _was=1
         kill "$_p" 2>/dev/null
         _i=0
         while [ "$_i" -lt 25 ] && [ -d "/proc/$_p" ]; do sleep 0.2; _i=$((_i + 1)); done
@@ -177,6 +188,7 @@ _ds_stop() {
   rm -f "$DS_PID" 2>/dev/null
   [ -f "$DS_SH" ] && ( . "$DS_SH" >/dev/null 2>&1; ds_freeze_restore_if_any; ds_ops_restore_if_any; ds_snap_restore_if_any )
   _ds_state_active_off
+  [ "$_was" = "1" ] && _ds_log "已停止深睡守护（$_why）"
   return 0
 }
 
@@ -263,6 +275,31 @@ cmd_logs() {
       ;;
   esac
   return 0
+}
+
+# 清空日志：按来源单独清，或 all 一次清三路。
+# 文件不存在时也要建出来，前端才能看到“还没有内容”而不是旧状态。
+cmd_logs_clear() {
+  _src=${1:-all}
+  case "$_src" in
+    all|sleep|service|psg) ;;
+    *) die "BAD_SRC" 2 ;;
+  esac
+  _clear_one() {
+    mkdir -p "$(dirname "$1")" 2>/dev/null
+    : > "$1" 2>/dev/null || die "WRITE" 5
+  }
+  case "$_src" in
+    service) _clear_one "$SVC_LOG" ;;
+    sleep)   _clear_one "$DS_LOG" ;;
+    psg)     _clear_one "$PSG_LOG" ;;
+    all)
+      _clear_one "$SVC_LOG"
+      _clear_one "$DS_LOG"
+      _clear_one "$PSG_LOG"
+      ;;
+  esac
+  printf 'OK cleared=%s\n' "$_src"
 }
 
 # 省电守卫命令直接转发给 bin/cli.sh：包名校验、名单去重、原子写都在那一份里，
@@ -361,13 +398,14 @@ cmd_safemode_off() {
 }
 
 cmd_pause() {
-  _ds_stop
+  _ds_stop 暂停
   touch "$PAUSE" 2>/dev/null || die "WRITE" 5
   printf 'OK paused\n'
 }
 
 cmd_resume() {
   rm -f "$PAUSE" 2>/dev/null
+  _ds_log "已恢复深度睡眠（取消暂停）"
   _ds_start
   printf 'OK resumed\n'
 }
@@ -378,6 +416,7 @@ case "${1:-}" in
   status)        cmd_status ;;
   about)         cmd_about ;;
   logs)          shift; cmd_logs "$@" ;;
+  logs_clear)    cmd_logs_clear "${2:-}" ;;
   ds_get)        cmd_ds_get ;;
   ds_state)      cmd_ds_state ;;
   ds_set)        cmd_ds_set "${2:-}" "${3:-}" ;;
