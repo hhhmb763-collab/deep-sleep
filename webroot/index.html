@@ -567,7 +567,11 @@ footer{
         <span class="card-ic"><i data-lucide="shield-check"></i></span>
         <h2>永久豁免</h2>
       </div>
-      <div class="hint">名单里的应用深睡时仍可被唤醒。默认已加入本机已安装的通讯/健康类应用。</div>
+      <div class="hint">名单里的应用深睡时仍可被唤醒。默认已加入本机已安装的通讯/健康类应用；误删了可以一键补回内置名单里本机已装的包。</div>
+      <div class="row">
+        <div class="label"><b>恢复内置豁免</b><span>只补缺失的，不重复、不改已有名单</span></div>
+        <button class="btn" id="ds-seed">恢复</button>
+      </div>
       <div class="searchrow">
         <span class="s-ic"><i data-lucide="search"></i></span>
         <input class="txt" id="ds-q" placeholder="搜索应用名或包名，点击即加入…" autocomplete="off">
@@ -930,6 +934,14 @@ $('#ds-switch').onchange=async e=>{
 $('#ds-pause').onclick=async()=>{
   try{await api(dsInfo.paused==='1'?'resume':'pause');await loadDS();}catch(e){notice(e.message,'var(--err)');}
 };
+$('#ds-seed').onclick=async()=>{
+  try{
+    const r=await api('ds_seed_builtin');
+    const n=(/OK\s+(\d+)/.exec(r)||[])[1]||'0';
+    await loadDS();refreshResults('ds');
+    notice(n==='0'?'内置豁免已齐全，无需补入':'已补入 '+n+' 个内置豁免');
+  }catch(e){notice(e.message,'var(--err)');}
+};
 $('#ds-safe').onclick=async()=>{
   try{await api('safemode_off');await loadDS();notice('已退出安全模式');}catch(e){notice(e.message,'var(--err)');}
 };
@@ -997,7 +1009,7 @@ $('#psg-switch').onchange=async e=>{
 };
 
 /* ── 共享应用搜索：实时过滤 + 应用名/包名双匹配 ───────────────── */
-let installed=null, appLabels={};
+let installed=null, appLabels={}, builtinLabels={};
 
 function pmObj(){
   try{
@@ -1027,7 +1039,8 @@ function loadLabels(pkgs){
   need.forEach(x=>{if(!(x in appLabels))appLabels[x]='';});
   return true;
 }
-const labelOf=p=>appLabels[p]||p;
+// APK label 优先；解析不出来（非 KernelSU 3.x / 引用型 label）用内置中文名兜底。
+const labelOf=p=>appLabels[p]||builtinLabels[p]||p;
 function iconHTML(pkg){
   return '<span class="ic" data-pkg="'+esc(pkg)+'">'+esc(labelOf(pkg).slice(0,1).toUpperCase())+'</span>';
 }
@@ -1045,13 +1058,14 @@ function matchApps(term,exclude){
   const t=term.trim().toLowerCase();
   return (installed||[]).filter(p=>exclude.indexOf(p)<0).map(p=>{
     const l=labelOf(p).toLowerCase();
+    const alias=(builtinLabels[p]||'').toLowerCase();
     let s=0;
     if(!t)s=1;
     else if(p===t)s=100;
     else if(p.startsWith(t))s=85;
     else if(l.startsWith(t))s=75;
     else if(p.indexOf(t)>=0)s=55;
-    else if(l.indexOf(t)>=0)s=45;
+    else if(l.indexOf(t)>=0||alias.indexOf(t)>=0)s=45;
     return {p,s};
   }).filter(x=>x.s>0)
     .sort((a,b)=>b.s-a.s||a.p.localeCompare(b.p))
@@ -1144,6 +1158,12 @@ function refresh(){
     $('#foot').textContent=(a.name||'深度睡眠 · 省电守卫')+' · '+(a.version||'')
       +'  |  root 桥：'+bridge()+'  |  数据：/data/adb/deep_sleep 、/data/adb/powersave_guard';
   }catch(e){$('#foot').textContent='root 桥：'+bridge();}
+  try{
+    (await api('builtin_labels')).split(/\r?\n/).forEach(l=>{
+      const i=l.indexOf('\t');
+      if(i>0)builtinLabels[l.slice(0,i)]=l.slice(i+1);
+    });
+  }catch(e){}
   await Promise.all([loadDS(),loadPSG(),loadLog()]);
   // 预取应用名，首屏列表直接显示名字；取不到（非 KernelSU 3.x）就保持包名。
   try{

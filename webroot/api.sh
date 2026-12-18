@@ -427,15 +427,69 @@ cmd_ds_white_del() {
 }
 
 # 列出已安装应用。all = 连系统包一起（厂商短信/电话包可能不在 -3 里）。
+# 带上 --user all：分身/多用户下的包只查主用户会漏，搜索里找不到。
 cmd_apps_list() {
   if [ "${1:-}" = "all" ]; then
-    pm list packages 2>/dev/null | sed -n 's/^package://p' \
-      | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort -u
+    { pm list packages 2>/dev/null; pm list packages --user all 2>/dev/null; }
   else
-    pm list packages -3 2>/dev/null | sed -n 's/^package://p' \
-      | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort -u
-  fi
+    { pm list packages -3 2>/dev/null; pm list packages -3 --user all 2>/dev/null; }
+  fi | sed -n 's/^package://p' | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort -u
   return 0
+}
+
+# 内置显示名兜底：一行「包名<TAB>中文名」。
+# 来源两份：builtin_white.txt 的注释名 + builtin_labels.txt 的系统应用名。
+# 只影响 WebUI 显示与搜索（APK label 解析不出来时用），不参与任何匹配判断。
+cmd_builtin_labels() {
+  for _f in "$ROOT/scripts/builtin_white.txt" "$ROOT/scripts/builtin_labels.txt"; do
+    [ -f "$_f" ] || continue
+    awk '
+      /^[[:space:]]*#/ { next }
+      /^[[:space:]]*$/ { next }
+      {
+        h = index($0, "#")
+        p = (h > 0) ? substr($0, 1, h - 1) : $0
+        n = (h > 0) ? substr($0, h + 1) : ""
+        gsub(/^[ \t]+|[ \t]+$/, "", p)
+        sub(/[ \t].*$/, "", p)
+        gsub(/^[ \t]+|[ \t]+$/, "", n)
+        if (p != "" && n != "") printf "%s\t%s\n", p, n
+      }' "$_f"
+  done
+  return 0
+}
+
+# 一键恢复内置豁免：把 builtin_white.txt 里「本机装了、名单里还没有」的包补上。
+# 适配本模块口径：已在 white=/push=/nice= 任一名单的跳过（不重复、不改策略分级）；
+# 总开关关着时只写配置、不碰系统白名单（真关），打开后下次进入深睡补上。
+cmd_ds_seed_builtin() {
+  _f="$ROOT/scripts/builtin_white.txt"
+  [ -f "$_f" ] || die "NO_LIST" 1
+  _ds_conf_init || die "WRITE" 5
+  mkdir -p "$RUN" 2>/dev/null
+  _inst="$RUN/.inst.$$"
+  { pm list packages 2>/dev/null; pm list packages --user all 2>/dev/null; } \
+    | sed -n 's/^package://p' | tr -d '\r' | sort -u > "$_inst" || : > "$_inst"
+  _add=0
+  while IFS= read -r _line; do
+    case "$_line" in ''|'#'*) continue ;; esac
+    _p=${_line%%#*}
+    _p=$(printf '%s' "$_p" | tr -d ' \t\r')
+    is_package "$_p" || continue
+    grep -qxF -- "$_p" "$_inst" || continue
+    tr -d '\r' < "$DS_CONF" | grep -qE "^(white|push|nice)=$_p$" && continue
+    ensure_final_newline "$DS_CONF"
+    if printf 'white=%s\n' "$_p" >> "$DS_CONF"; then
+      if [ "$(_ds_enable)" = "1" ]; then
+        timeout 2 dumpsys deviceidle whitelist "+$_p" >/dev/null 2>&1
+        timeout 2 cmd deviceidle whitelist "+$_p" >/dev/null 2>&1
+      fi
+      _add=$((_add + 1))
+    fi
+  done < "$_f"
+  rm -f "$_inst"
+  [ "$_add" -gt 0 ] && _ds_log "已恢复内置豁免：补入 $_add 个"
+  printf 'OK %s\n' "$_add"
 }
 
 # 退出安全模式：删标记 + 清短启动计数，再拉起深睡守护。
@@ -474,6 +528,8 @@ case "${1:-}" in
   ds_white_add)  cmd_ds_white_add "${2:-}" ;;
   ds_white_del)  cmd_ds_white_del "${2:-}" ;;
   apps_list)     cmd_apps_list "${2:-}" ;;
+  builtin_labels) cmd_builtin_labels ;;
+  ds_seed_builtin) cmd_ds_seed_builtin ;;
   safemode_off)  cmd_safemode_off ;;
   pause)         cmd_pause ;;
   resume)        cmd_resume ;;
