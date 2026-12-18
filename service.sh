@@ -21,9 +21,9 @@ PAUSE="$DATA/pause"
 DS_PID="$DATA/run/dsleep.pid"
 DS_SH="$MODDIR/scripts/deep_sleep.sh"
 
-# 注意：PAUSE 只停深睡，不能在这里 exit —— 省电守卫是独立功能，暂停深睡不该连它一起停。
-# 安全模式：数据目录里放 safemode 文件就不再启动；删掉它再重启恢复。
-[ -f "$DATA/safemode" ] && exit 0
+# 安全模式：数据目录里放 safemode 文件就不再启动守护（ds_start 里拦）。
+# 这里不能 exit：看门狗要留着，用户在 WebUI 退出安全模式后靠它把守护拉回来，
+# 不用再重启一次。
 
 # 连续短启动保护：只有“换了 boot_id 且距上次启动 <120s”才计数，
 # 同一个 boot 里管理器重跑 service.sh 不算重启。
@@ -51,7 +51,6 @@ if [ -n "$_bid" ] && [ -n "$_now" ]; then
     : > "$DATA/safemode" 2>/dev/null
     echo "连续 $_cnt 次快速重启，已进入安全模式；在 WebUI 或 action.sh 里可一键退出" \
       >> "$DATA/service.log" 2>/dev/null
-    exit 0
   fi
 fi
 
@@ -97,6 +96,7 @@ ds_alive() {
 ds_start() {
   [ -f "$DS_SH" ] || return 0
   [ -f "$PAUSE" ] && return 0
+  [ -f "$DATA/safemode" ] && return 0
   # 外部墓碑已接管 Doze/冻结：本模块不再拉起深睡进程，避免抢白名单。
   if [ -d "/data/adb/modules/NoActive" ] || [ -d "/data/adb/modules/noactive" ]; then
     return 0
@@ -118,45 +118,6 @@ ds_start() {
   fi
 }
 
-# ── 省电守卫 ────────────────────────────────────────────────────
-# 与深睡完全独立：各自一个总开关，可以只开一个，也可以两个都关。
-PSG_SH="$MODDIR/bin/supervisor.sh"
-PSG_DATA=/data/adb/powersave_guard
-PSG_CONF="$PSG_DATA/config.conf"
-
-# 总开关：配置文件不存在时按开启处理（老用户升级后行为不变）。
-psg_wanted() {
-  [ -f "$PSG_SH" ] || return 1
-  [ -f "$PSG_CONF" ] || return 0
-  _pe=$(awk '
-    /^[[:space:]]*enable[[:space:]]*=/ {
-      v = $0; sub(/^[^=]*=/, "", v); sub(/#.*/, "", v)
-      gsub(/[[:space:]]/, "", v); print v; exit
-    }' "$PSG_CONF" 2>/dev/null)
-  [ "$_pe" != "0" ]
-}
-
-psg_alive() {
-  _sp=$(cat "$PSG_DATA/state/supervisor.pid" 2>/dev/null)
-  case "$_sp" in ''|*[!0-9]*) return 1 ;; esac
-  [ -d "/proc/$_sp" ] || return 1
-  tr '\0' ' ' < "/proc/$_sp/cmdline" 2>/dev/null | grep -q 'supervisor\.sh'
-}
-
-psg_start() {
-  psg_wanted || return 0
-  psg_alive && return 0
-  mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
-  chmod 700 "$PSG_DATA" 2>/dev/null
-  if [ -x /data/adb/ksu/bin/busybox ]; then
-    /data/adb/ksu/bin/busybox setsid sh "$PSG_SH" >/dev/null 2>&1 &
-  elif command -v setsid >/dev/null 2>&1; then
-    setsid sh "$PSG_SH" >/dev/null 2>&1 < /dev/null &
-  else
-    ( sh "$PSG_SH" >/dev/null 2>&1 & )
-  fi
-}
-
 # 等待 + 看护整体放进 ( ... ) &，脚本本身立刻返回。
 # KernelSU / Magisk 同步执行 service.sh，前台阻塞会占住 runner，
 # 拖住排在本模块之后的所有 service。
@@ -168,33 +129,19 @@ psg_start() {
   done
   "$SLEEP" 5
 
-  # 深睡关闭时，永久豁免/push/IM 仍要落到系统 Doze 白名单。
-  # 只靠 ds_enter 加白的话，关着深睡时熄屏通知会被 Doze 压到维护窗口甚至丢。
-  if [ -f "$DATA/dsleep.conf" ] && [ -f "$DS_SH" ]; then
-    _ds_en=$(awk '
-      /^[[:space:]]*enable[[:space:]]*=/ {
-        v=$0; sub(/^[^=]*=/, "", v); sub(/#.*/, "", v);
-        gsub(/[[:space:]]/, "", v); print v; exit
-      }' "$DATA/dsleep.conf" 2>/dev/null)
-    if [ "$_ds_en" != "1" ]; then
-      sh "$DS_SH" --keep >/dev/null 2>&1
-    fi
-  fi
+  # 深睡关闭时开机什么都不做：不拉守护，也不往系统白名单里补豁免。
+  # 关就是真关，永久豁免只在开启后进入深睡时生效。
 
-  # ── 省电守卫 ────────────────────────────────────────────────
-  # supervisor.sh 自带看门狗循环；这里只负责拉起与总开关判断。
-  # 数据目录沿用 /data/adb/powersave_guard，老名单升级后不丢。
+  # 从含省电守卫的旧版升级、且没重启就重跑 service.sh 时，
+  # 旧守护还活着会继续抢系统省电开关；纯深睡版只负责把它停掉，不再拉起。
   pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
   pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
-  "$SLEEP" 1
-  psg_start
 
   ds_start
   while true; do
     [ -f "$MODDIR/remove" ] && exit 0
     [ -f "$MODDIR/disable" ] && exit 0
     [ ! -f "$PAUSE" ] && ds_start
-    psg_start
     "$SLEEP" 60
   done
 ) &

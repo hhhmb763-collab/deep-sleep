@@ -86,7 +86,7 @@ key_wait() {
 # ── 动作表 ──────────────────────────────────────────────────────
 # 只读的（1/2/6）按下去直接执行；改东西的（3~5）二次确认：
 # 音量+ 取消、音量- 确认。
-NITEMS=8
+NITEMS=6
 
 label() {
   case "$1" in
@@ -95,20 +95,23 @@ label() {
     3) echo "切换深度睡眠（开 ↔ 关）" ;;
     4) echo "暂停 / 恢复深度睡眠" ;;
     5) echo "退出安全模式" ;;
-    6) echo "查看省电守卫状态" ;;
-    7) echo "充电时关闭省电模式（开 ↔ 关）" ;;
-    8) echo "显示等价命令" ;;
+    6) echo "显示等价命令" ;;
   esac
 }
-readonly_item() { [ "$1" -eq 1 ] || [ "$1" -eq 2 ] || [ "$1" -eq 6 ] || [ "$1" -eq 8 ]; }
-
-psg() { sh "$MODDIR/bin/cli.sh" "$@" 2>/dev/null; }
+readonly_item() { [ "$1" -eq 1 ] || [ "$1" -eq 2 ] || [ "$1" -eq 6 ]; }
 
 toggle_ds() {
   _v=$(api ds_get | sed -n 's/^enable=//p' | head -n 1 | tr -d ' \r\t')
+  case "$_v" in
+    0|1) ;;
+    *) say "读不到当前开关状态，未做任何改动"; return ;;
+  esac
   [ "$_v" = "1" ] && _n=0 || _n=1
-  api ds_set enable "$_n" >/dev/null
-  say "深度睡眠：$([ "$_n" = 1 ] && echo 开 || echo 关)"
+  if api ds_set enable "$_n" >/dev/null; then
+    say "深度睡眠：$([ "$_n" = 1 ] && echo 开 || echo 关)"
+  else
+    say "切换失败，未做任何改动"
+  fi
 }
 
 do_item() {
@@ -117,22 +120,13 @@ do_item() {
     2) api logs service 30 | tail -n 30 | sed 's/^/    /' ;;
     3) toggle_ds ;;
     4) if [ -f "$DATA/pause" ]; then say "恢复深睡…"; api resume; else say "暂停深睡…"; api pause; fi ;;
-    5) say "退出安全模式…"; api safemode_off; say "已完成" ;;
-    6) psg status | sed 's/^/    /' ;;
-    7)
-      _v=$(psg status | sed -n 's/^charge_off=//p' | head -n 1 | tr -d ' \r\t')
-      [ "$_v" = "1" ] && _n=0 || _n=1
-      psg set charge_off "$_n" >/dev/null
-      say "充电时关闭省电模式：$([ "$_n" = 1 ] && echo 开 || echo 关)"
-      ;;
-    8)
+    5) say "退出安全模式…"; if api safemode_off >/dev/null; then say "已完成"; else say "失败（模块可能已停用）"; fi ;;
+    6)
       say "1 sh $API ds_get"
       say "2 sh $API logs service 30"
       say "3 sh $API ds_set enable 1   （0 = 关深睡）"
       say "4 sh $API pause   ／   sh $API resume"
       say "5 sh $API safemode_off"
-      say "6 sh $MODDIR/bin/cli.sh status"
-      say "7 sh $MODDIR/bin/cli.sh set charge_off 0   （1 = 开）"
       ;;
   esac
 }
@@ -154,8 +148,6 @@ if ! can_use_keys; then
   say "3 sh $API ds_set enable 1"
   say "4 sh $API pause / resume"
   say "5 sh $API safemode_off"
-  say "6 sh $MODDIR/bin/cli.sh status"
-  say "7 sh $MODDIR/bin/cli.sh set charge_off 0"
   ui_print ""
   exit 0
 fi

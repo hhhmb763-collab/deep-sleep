@@ -43,7 +43,9 @@ jobs:
             echo
             echo "本版本更新内容："
             echo
-            git log --no-merges --pretty=format:'- %s' "$TAG" | head -n 60
+            PREV=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+            if [ -n "$PREV" ]; then RANGE="$PREV..$TAG"; else RANGE="$TAG"; fi
+            git log --no-merges --pretty=format:'- %s' "$RANGE" | grep -v '^- chore: update.json' | head -n 60
             echo
             echo
             echo "---"
@@ -70,7 +72,6 @@ jobs:
             uninstall.sh \
             action.sh \
             scripts \
-            bin \
             webroot \
             README.md \
             LICENSE

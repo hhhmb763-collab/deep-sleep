@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="color-scheme" content="light dark">
-<title>深度睡眠 · 省电守卫</title>
+<title>深度睡眠</title>
 <script>
 /* 主题默认跟随系统：在解析样式前就把属性定下来，避免先闪一下浅色。 */
 (function(){
@@ -15,10 +15,7 @@
   document.documentElement.setAttribute("data-theme",(t==="light"||t==="dark")?t:(dark?"dark":"light"));
 })();
 </script>
-<!-- CDN：现代几何字体 + 等宽终端字体 + Lucide 图标（离线自动降级为系统字体，不影响任何功能） -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- 图标 CDN（离线自动降级，不影响功能）；字体用系统字体，不再加载 Google Fonts -->
 <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.463.0/dist/umd/lucide.min.js"></script>
 <style>
 :root{
@@ -476,11 +473,6 @@ pre{
 }
 
 /* 停用提示条 */
-#psg-offhint{
-  background:var(--warn-soft);color:var(--warn);
-  padding:11px 14px;border-radius:14px;margin:12px 0 0;
-  font-weight:600;border:1px solid rgba(245,158,11,.22);
-}
 
 /* ── 底部液态玻璃悬浮 Dock ── */
 .tabs{
@@ -525,8 +517,8 @@ footer{
   <header>
     <div class="logo"><i data-lucide="moon-star"></i></div>
     <div class="heading">
-      <h1>深度睡眠 · 省电守卫</h1>
-      <div class="sub">两项独立功能 · 不改 CPU/GPU 频率 · 不碰系统调度</div>
+      <h1>深度睡眠</h1>
+      <div class="sub">熄屏 Doze 收口 · 不改 CPU/GPU 频率 · 不碰系统调度</div>
     </div>
     <div class="theme">
       <button id="auto" title="跟随系统"><i data-lucide="monitor"></i></button>
@@ -609,54 +601,6 @@ footer{
     </div>
   </section>
 
-  <!-- 省电守卫 -->
-  <section id="page-psg" hidden>
-    <div class="card hero">
-      <div id="psg-status" class="status"><span class="dot"></span><span>读取中…</span></div>
-      <div class="grid">
-        <div class="kv">
-          <div class="k"><span>系统省电模式</span><i data-lucide="battery-charging"></i></div>
-          <div class="v" id="psg-saver">-</div>
-        </div>
-        <div class="kv">
-          <div class="k"><span>充电状态</span><i data-lucide="plug-zap"></i></div>
-          <div class="v" id="psg-charge">-</div>
-        </div>
-        <div class="kv">
-          <div class="k"><span>名单应用</span><i data-lucide="layers"></i></div>
-          <div class="v" id="psg-count">-</div>
-        </div>
-        <div class="kv">
-          <div class="k"><span>运行中</span><i data-lucide="activity"></i></div>
-          <div class="v" id="psg-running">-</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="label"><b>启用省电守卫</b><span>关闭后守护退出，系统省电模式完全交回系统</span></div>
-        <label class="sw"><input type="checkbox" id="psg-enable"><i></i></label>
-      </div>
-      <div class="row">
-        <div class="label"><b>充电时关闭省电模式</b><span>插电自动关闭，拔掉后恢复；优先级高于名单</span></div>
-        <label class="sw"><input type="checkbox" id="psg-switch"><i></i></label>
-      </div>
-      <div class="hint" id="psg-offhint" hidden>省电守卫已关闭：名单与下面这条充电规则会原样保存，重新启用后继续按它们生效。</div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <span class="card-ic"><i data-lucide="app-window"></i></span>
-        <h2>名单应用</h2>
-      </div>
-      <div class="hint">名单内应用有进程时关闭系统省电模式，全部退出后 5 秒恢复。</div>
-      <div class="searchrow">
-        <span class="s-ic"><i data-lucide="search"></i></span>
-        <input class="txt" id="psg-q" placeholder="搜索应用名或包名，点击即加入…" autocomplete="off">
-      </div>
-      <div class="results" id="psg-results"></div>
-      <div id="psg-list"></div>
-    </div>
-  </section>
-
   <!-- 日志 -->
   <section id="page-log" hidden>
     <div class="card">
@@ -664,11 +608,10 @@ footer{
         <span class="card-ic"><i data-lucide="terminal"></i></span>
         <h2>运行日志</h2>
       </div>
-      <div class="hint">三路日志分别来自关键事件、深睡守护和省电守卫。</div>
+      <div class="hint">两路日志分别来自关键事件和深睡守护。</div>
       <div class="logtabs">
         <button class="on" data-src="service">关键</button>
         <button data-src="sleep">深睡</button>
-        <button data-src="psg">省电守卫</button>
       </div>
       <div class="toolbar">
         <button class="btn mini" id="log-refresh">刷新</button>
@@ -691,7 +634,6 @@ footer{
 <!-- 底部悬浮液态玻璃导航栏 -->
 <nav class="tabs">
   <button class="on" data-tab="ds"><i data-lucide="moon"></i><span>深睡</span></button>
-  <button data-tab="psg"><i data-lucide="zap"></i><span>守卫</span></button>
   <button data-tab="log"><i data-lucide="terminal"></i><span>日志</span></button>
 </nav>
 
@@ -847,7 +789,7 @@ document.querySelectorAll('.tabs button').forEach(b=>{
   b.onclick=()=>{
     tab=b.dataset.tab;
     document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
-    ['ds','psg','log'].forEach(p=>document.getElementById('page-'+p).hidden=(p!==tab));
+    ['ds','log'].forEach(p=>document.getElementById('page-'+p).hidden=(p!==tab));
     if(tab==='log')loadLog();
     refresh();
   };
@@ -903,7 +845,11 @@ function renderDS(d){
   whites=Array.isArray(w)?w:(w?[w]:[]);
   renderWhite();
 }
-function renderWhite(){
+let whiteSig='';
+function renderWhite(force){
+  const sig=whites.join(',');
+  if(!force&&sig===whiteSig)return;
+  whiteSig=sig;
   const box=$('#ds-white');
   box.innerHTML=whites.length
     ? whites.map(p=>'<div class="item">'+iconHTML(p)
@@ -933,69 +879,7 @@ $('#ds-safe').onclick=async()=>{
   try{await api('safemode_off');await loadDS();notice('已退出安全模式');}catch(e){notice(e.message,'var(--err)');}
 };
 
-/* ── 省电守卫 ─────────────────────────────────────────────────── */
-let psgInfo={},psgRuns={},psgBusy=false;
-function renderPSG(s,runs){
-  psgInfo=s;psgRuns=runs;
-  const en=s.enable!=='0';
-  const on=s.daemon==='1';
-  const st=$('#psg-status');
-  st.className='status '+(!en?'off':on?'on':'idle');
-  st.lastElementChild.textContent=!en?'省电守卫已关闭':on?'守卫运行中':'守护未启动';
-  // 请求还没回来时别让 3 秒轮询把用户刚拨的开关拨回去（看起来就是“拨不动”）。
-  if(!psgBusy){
-    $('#psg-enable').checked=en;
-    $('#psg-switch').checked=s.charge_off==='1';
-  }
-  $('#psg-offhint').hidden=en;
-  $('#psg-saver').textContent=s.saver==='1'?'已开启':s.saver==='0'?'已关闭':'未知';
-  $('#psg-saver').className='v'+(s.saver==='1'?' ok':s.saver==='0'?' warn':'');
-  $('#psg-charge').textContent=s.charging==='1'?'充电中':'未充电';
-  $('#psg-count').textContent=s.targets||'0';
-  $('#psg-running').textContent=Object.values(runs).filter(v=>v==='running').length;
-  const list=(s.target_list||'').split(',').filter(Boolean);
-  const box=$('#psg-list');
-  box.innerHTML=list.length
-    ? list.map(p=>'<div class="item">'+iconHTML(p)
-        +'<span class="meta"><b>'+esc(labelOf(p))+'</b><small>'+esc(p)+'</small></span>'
-        +'<span class="chip '+(runs[p]==='running'?'run':'stop')+'">'+(runs[p]==='running'?'运行中':'已停止')+'</span>'
-        +'<button data-p="'+esc(p)+'">移除</button></div>').join('')
-    : '<div class="empty">名单为空，添加应用后生效</div>';
-  hydrateIcons(box);
-  box.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
-    try{await api('psg_del',b.dataset.p);await loadPSG();refreshResults('psg');notice('已移除 '+labelOf(b.dataset.p));}catch(e){notice(e.message,'var(--err)');}
-  });
-}
-async function loadPSG(){
-  try{
-    const s=kv(await api('psg_status'));
-    const runs={};
-    (await api('psg_pkgs')).split(/\r?\n/).forEach(l=>{
-      const m=/^(\S+)\s+(running|stopped)$/.exec(l.trim());if(m)runs[m[1]]=m[2];
-    });
-    renderPSG(s,runs);
-  }catch(e){notice(e.message,'var(--err)');}
-}
-$('#psg-enable').onchange=async e=>{
-  const v=e.target.checked?'1':'0';
-  psgBusy=true;
-  try{
-    await api('psg_set','enable',v);
-    notice(v==='1'?'已开启省电守卫':'已关闭省电守卫');
-  }catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
-  psgBusy=false;
-  await loadPSG();
-};
-$('#psg-switch').onchange=async e=>{
-  const v=e.target.checked?'1':'0';
-  psgBusy=true;
-  try{await api('psg_set','charge_off',v);notice(v==='1'?'充电时关闭省电：开':'充电时关闭省电：关');}
-  catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
-  psgBusy=false;
-  await loadPSG();
-};
-
-/* ── 共享应用搜索：实时过滤 + 应用名/包名双匹配 ───────────────── */
+/* ── 应用搜索：实时过滤 + 应用名/包名双匹配 ───────────────── */
 let installed=null, appLabels={};
 
 function pmObj(){
@@ -1066,15 +950,15 @@ function renderResults(which,list){
   hydrateIcons(box);
   box.querySelectorAll('.opt').forEach(el=>el.onclick=async()=>{
     try{
-      await api(which==='ds'?'ds_white_add':'psg_add',el.dataset.p);
-      which==='ds'?await loadDS():await loadPSG();
+      await api('ds_white_add',el.dataset.p);
+      await loadDS();
       refreshResults(which);
       notice('已添加 '+labelOf(el.dataset.p));
     }catch(e){notice(e.message,'var(--err)');}
   });
 }
 function refreshResults(which){
-  const exclude=which==='ds'?whites:(psgInfo.target_list||'').split(',').filter(Boolean);
+  const exclude=whites;
   renderResults(which,matchApps($('#'+which+'-q').value,exclude));
 }
 async function searchApps(which){
@@ -1087,7 +971,7 @@ async function searchApps(which){
   }catch(e){notice(e.message,'var(--err)');}
 }
 let searchTimer=null;
-['ds','psg'].forEach(which=>{
+['ds'].forEach(which=>{
   $('#'+which+'-q').addEventListener('input',()=>{
     clearTimeout(searchTimer);
     searchTimer=setTimeout(()=>searchApps(which),120);
@@ -1118,7 +1002,7 @@ function clearLogs(src,btn){
   if(clearArmed===src){
     clearArmed='';btn.textContent=label;
     (async()=>{
-      try{await api('logs_clear',src);await loadLog();notice(src==='all'?'已清空三路日志':'已清空当前日志');}
+      try{await api('logs_clear',src);await loadLog();notice(src==='all'?'已清空两路日志':'已清空当前日志');}
       catch(e){notice(e.message,'var(--err)');}
     })();
     return;
@@ -1133,25 +1017,24 @@ $('#log-clear-all').onclick=()=>clearLogs('all',$('#log-clear-all'));
 
 /* ── 启动与轮询 ───────────────────────────────────────────────── */
 function refresh(){
+  if(document.hidden)return;
   if(tab==='ds'&&!dsBusy)api('ds_state').then(s=>renderDS({...dsInfo,...kv(s)})).catch(()=>{});
-  else if(tab==='psg'&&!psgBusy)loadPSG();
 }
 (async()=>{
-  try{renderDS(kv(await api('ds_get')));}catch(e){}
+  await Promise.all([loadDS(),loadLog()]);
   try{
     const a=kv(await api('about'));
-    $('#foot').textContent=(a.name||'深度睡眠 · 省电守卫')+' · '+(a.version||'')
-      +'  |  root 桥：'+bridge()+'  |  数据：/data/adb/deep_sleep 、/data/adb/powersave_guard';
+    $('#foot').textContent=(a.name||'深度睡眠')+' · '+(a.version||'')
+      +'  |  root 桥：'+bridge()+'  |  数据：/data/adb/deep_sleep';
   }catch(e){$('#foot').textContent='root 桥：'+bridge();}
-  await Promise.all([loadDS(),loadPSG(),loadLog()]);
   // 预取应用名，首屏列表直接显示名字；取不到（非 KernelSU 3.x）就保持包名。
   try{
     installed=(await api('apps_list','all')).split(/\r?\n/).filter(Boolean);
-    if(loadLabels(installed)){renderWhite();await loadPSG();}
+    if(loadLabels(installed))renderWhite(true);
   }catch(e){}
 })();
 setInterval(refresh,3000);
-setInterval(()=>{if(tab==='log')loadLog();},12000);
+setInterval(()=>{if(tab==='log'&&!document.hidden)loadLog();},12000);
 </script>
 </body>
 </html>

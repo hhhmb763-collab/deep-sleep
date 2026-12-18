@@ -32,10 +32,6 @@ DS_PID="$RUN/dsleep.pid"
 DS_SH="$ROOT/scripts/deep_sleep.sh"
 SVC_LOG="$DATA/service.log"
 DS_LOG="$DATA/dsleep.log"
-# 省电守卫沿用独立数据目录，日志是第三路（只在切换省电模式时写一行）。
-PSG_DATA="${PSG_DATA_DIR:-/data/adb/powersave_guard}"
-PSG_LOG="$PSG_DATA/log/daemon.log"
-PSG_CLI="$ROOT/bin/cli.sh"
 PAUSE="$DATA/pause"
 SAFEMODE="$DATA/safemode"
 BOOT_GUARD="$DATA/boot_guard"
@@ -61,8 +57,8 @@ is_package() {
 write_atomic() {
   _t=$1.tmp.$$
   if cat > "$_t"; then
+    chmod 0644 "$_t" 2>/dev/null
     if mv -f "$_t" "$1" 2>/dev/null; then
-      chmod 0644 "$1" 2>/dev/null
       return 0
     fi
   fi
@@ -96,6 +92,8 @@ _ds_conf_init() {
     printf '%s\n' 'enable=1'
     printf '%s\n' '# 每行一条 white=包名，名单里的应用深睡时也允许被唤醒。'
     printf '%s\n' '# white=com.tencent.mm'
+    printf '%s\n' '# nice=包名：深睡不碰它（只是保留项，不影响 Doze）。'
+    printf '%s\n' '# push=包名[:进程]：把这个包加入 Doze 白名单，保证熄屏后消息还能进来。'
   } | write_atomic "$DS_CONF"
 }
 
@@ -120,16 +118,22 @@ _ds_switch() {
 }
 
 # pid 只能当线索：kill -9 后文件会残留，真正判据是 /proc 里的 cmdline。
-_ds_alive() {
-  _p=$(cat "$DS_PID" 2>/dev/null)
-  case "$_p" in ''|*[!0-9]*) echo 0; return 0 ;; esac
-  if [ -d "/proc/$_p" ] && tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null \
-       | grep -q 'deep_sleep\.sh'; then
-    echo 1
-  else
-    echo 0
-  fi
+# pid 文件和运行锁里的 pid 都看：只看 pid 文件的话，文件被删/写坏时
+# 会误判“没在跑”，再拉起一个注定抢锁失败的实例，stop 也停不掉真身。
+_ds_pid() {
+  for _f in "$DS_PID" "$RUN/dsleep.lock.d/pid"; do
+    [ -f "$_f" ] || continue
+    _p=$(cat "$_f" 2>/dev/null)
+    case "$_p" in ''|*[!0-9]*) continue ;; esac
+    [ -d "/proc/$_p" ] || continue
+    if tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'deep_sleep\.sh'; then
+      [ "$_f" != "$DS_PID" ] && echo "$_p" > "$DS_PID" 2>/dev/null
+      echo "$_p"; return 0
+    fi
+  done
+  return 1
 }
+_ds_alive() { _ds_pid >/dev/null 2>&1 && echo 1 || echo 0; }
 
 _ds_state_val() {
   [ -f "$DS_STATE" ] || { echo ""; return 0; }
@@ -139,6 +143,11 @@ _ds_state_val() {
 
 _ds_start() {
   [ -f "$DS_SH" ] || return 0
+  # 暂停 / 安全模式 / 模块停用时不拉起：以前 WebUI 拨开关或点恢复能绕过安全模式。
+  [ -f "$PAUSE" ] && return 0
+  [ -f "$SAFEMODE" ] && return 0
+  [ -f "$ROOT/remove" ] && return 0
+  [ -f "$ROOT/disable" ] && return 0
   # 外部墓碑接管时不再拉起深睡进程，避免抢白名单。
   if [ -d "/data/adb/modules/NoActive" ] || [ -d "/data/adb/modules/noactive" ]; then
     return 0
@@ -170,25 +179,61 @@ _ds_state_active_off() {
 _ds_stop() {
   _why=${1:-手动关闭}
   _was=0
-  _p=$(cat "$DS_PID" 2>/dev/null)
-  case "$_p" in
-    ''|*[!0-9]*) ;;
-    *)
-      # 只判数字不够：pid 残留几天后可能已被别的进程回收，会误杀无关进程。
-      if [ -d "/proc/$_p" ] \
-         && tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'deep_sleep\.sh'; then
-        _was=1
-        kill "$_p" 2>/dev/null
-        _i=0
-        while [ "$_i" -lt 25 ] && [ -d "/proc/$_p" ]; do sleep 0.2; _i=$((_i + 1)); done
-        [ -d "/proc/$_p" ] && kill -9 "$_p" 2>/dev/null
-      fi
-      ;;
-  esac
+  _p=$(_ds_pid)
+  if [ -n "$_p" ]; then
+    _was=1
+    kill "$_p" 2>/dev/null
+    _i=0
+    while [ "$_i" -lt 25 ] && [ -d "/proc/$_p" ]; do sleep 0.2; _i=$((_i + 1)); done
+    if [ -d "/proc/$_p" ]; then
+      kill -9 "$_p" 2>/dev/null
+      _i=0
+      while [ "$_i" -lt 10 ] && [ -d "/proc/$_p" ]; do sleep 0.2; _i=$((_i + 1)); done
+    fi
+  fi
   rm -f "$DS_PID" 2>/dev/null
   [ -f "$DS_SH" ] && ( . "$DS_SH" >/dev/null 2>&1; ds_freeze_restore_if_any; ds_ops_restore_if_any; ds_snap_restore_if_any )
   _ds_state_active_off
   [ "$_was" = "1" ] && _ds_log "已停止深睡守护（$_why）"
+  # 停没停干净要验：pid 文件删了不等于进程没了。还活着就报失败，
+  # 不能让页面显示“已关闭”而守护还在跑（它读到 enable=0 后也会自己退，
+  # 但那之前可能已经又进了一轮深睡）。
+  if [ "$(_ds_alive)" = "1" ]; then
+    _ds_log "停止深睡守护失败：进程仍在运行（$_why）"
+    return 1
+  fi
+  return 0
+}
+
+# 关闭开关时把本模块管的白名单（white= + push= 基包）从系统 Doze 白名单撤掉。
+# 以前关闭后还会跑 --keep 把它们补进系统白名单，等于关了还在干预；
+# 现在关就是真关：守护停、Doze 退、临时与永久豁免都撤，系统恢复原样。
+# 只撤当前确实在系统白名单里的，少发无用命令。注意：若某包是用户自己在
+# 系统设置里手动设的「无限制」且同时在 white= 里，也会被一并撤掉——
+# 模块分不清这两者，重新打开开关后会在下次进入深睡时补回。
+_ds_whitelist_clear_managed() {
+  [ -f "$DS_CONF" ] || return 0
+  _snap=$(timeout 3 dumpsys deviceidle whitelist 2>/dev/null | tr -d '\r' | awk '
+    BEGIN { FS = "[,[:space:]]+" }
+    NF == 0 { next }
+    $1 ~ /^[A-Za-z0-9][A-Za-z0-9_.]*$/ && index($1,".") > 1 { print $1; next }
+    $2 ~ /^[A-Za-z0-9][A-Za-z0-9_.]*$/ && index($2,".") > 1 { print $2 }
+  ' | tr '\n' ',')
+  [ -n "$_snap" ] || return 0
+  _pkgs=$(awk '
+    /^[[:space:]]*(white|push)[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=/, "", v); sub(/#.*/, "", v)
+      gsub(/[[:space:]\r]/, "", v); sub(/:.*/, "", v)
+      if (v ~ /^[A-Za-z0-9_][A-Za-z0-9_.]*$/ && !(v in seen)) { seen[v]=1; print v }
+    }' "$DS_CONF" 2>/dev/null)
+  _n=0
+  for _pkg in $_pkgs; do
+    case ",$_snap" in *",$_pkg,"*) ;; *) continue ;; esac
+    timeout 2 dumpsys deviceidle whitelist "-$_pkg" >/dev/null 2>&1
+    timeout 2 cmd deviceidle whitelist "-$_pkg" >/dev/null 2>&1
+    _n=$((_n + 1))
+  done
+  [ "$_n" -gt 0 ] && _ds_log "已撤掉系统 Doze 白名单中的模块豁免：$_n 个"
   return 0
 }
 
@@ -232,18 +277,19 @@ cmd_about() {
   return 0
 }
 
-# 三路日志：关键（service.log）、深睡（dsleep.log）、省电守卫（daemon.log）。
-# src=all/service/sleep/psg；未知来源一律按 all 处理。缺失文件直接跳过，不报错。
+# 两路日志：关键（service.log）、深睡（dsleep.log）。
+# src=all/service/sleep；未知来源一律按 all 处理。缺失文件直接跳过，不报错。
 cmd_logs() {
   _src=${1:-all}
   _n=${2:-200}
   _full=0
   [ "$_src" = "export" ] && { _src=all; _full=1; }
   case "$_src" in
-    all|sleep|service|psg) ;;
+    all|sleep|service) ;;
     *) _src=all ;;
   esac
   is_uint "$_n" || _n=200
+  [ "${#_n}" -gt 4 ] && _n=4000
   [ "$_n" -gt 4000 ] && _n=4000
   [ "$_src" = "all" ] && [ "$_n" -gt 1000 ] && [ "$_full" = "0" ] && _n=1000
 
@@ -267,11 +313,9 @@ cmd_logs() {
   case "$_src" in
     sleep)   _emit 深睡 "$DS_LOG" ;;
     service) _emit 关键 "$SVC_LOG" ;;
-    psg)     _emit 省电守卫 "$PSG_LOG" ;;
     all)
       _emit 关键 "$SVC_LOG"
       _emit 深睡 "$DS_LOG"
-      _emit 省电守卫 "$PSG_LOG"
       ;;
   esac
   return 0
@@ -282,7 +326,7 @@ cmd_logs() {
 cmd_logs_clear() {
   _src=${1:-all}
   case "$_src" in
-    all|sleep|service|psg) ;;
+    all|sleep|service) ;;
     *) die "BAD_SRC" 2 ;;
   esac
   _clear_one() {
@@ -292,21 +336,12 @@ cmd_logs_clear() {
   case "$_src" in
     service) _clear_one "$SVC_LOG" ;;
     sleep)   _clear_one "$DS_LOG" ;;
-    psg)     _clear_one "$PSG_LOG" ;;
     all)
       _clear_one "$SVC_LOG"
       _clear_one "$DS_LOG"
-      _clear_one "$PSG_LOG"
       ;;
   esac
   printf 'OK cleared=%s\n' "$_src"
-}
-
-# 省电守卫命令直接转发给 bin/cli.sh：包名校验、名单去重、原子写都在那一份里，
-# 这里不重复实现，避免 WebUI 与命令行两套行为。
-cmd_psg() {
-  [ -f "$PSG_CLI" ] || die "NO_PSG" 3
-  sh "$PSG_CLI" "$@"
 }
 
 cmd_ds_get()   { _ds_dump full; }
@@ -330,15 +365,11 @@ cmd_ds_set() {
   if [ "$_v" = "1" ]; then
     _ds_start
   else
-    _ds_stop
-    # 关深睡后把永久豁免补进系统 Doze 白名单，避免“关了深睡反而通知被压”。
-    if [ -f "$DS_SH" ]; then
-      if command -v setsid >/dev/null 2>&1; then
-        setsid sh "$DS_SH" --keep >/dev/null 2>&1 < /dev/null &
-      else
-        nohup sh "$DS_SH" --keep >/dev/null 2>&1 < /dev/null &
-      fi
-    fi
+    # 真关：停守护（停不干净就报错，不假报已关闭）、撤掉模块管的系统白名单，
+    # 之后看门狗/开机/热安装读到 enable=0 都不会再拉起，也不再有后台进程补白名单。
+    _ds_stop || die "STOP" 7
+    _ds_whitelist_clear_managed
+    _ds_log "深度睡眠已关闭（守护已停，系统白名单已撤）"
   fi
   printf 'OK %s=%s\n' "$_k" "$_v"
 }
@@ -353,9 +384,12 @@ cmd_ds_white_add() {
   fi
   ensure_final_newline "$DS_CONF"
   printf 'white=%s\n' "$_p" >> "$DS_CONF" || die "WRITE" 5
-  # “永久豁免”要立刻落到系统 Doze 白名单，不能等 ds_enter。
-  timeout 2 dumpsys deviceidle whitelist "+$_p" >/dev/null 2>&1
-  timeout 2 cmd deviceidle whitelist "+$_p" >/dev/null 2>&1
+  # 开着时“永久豁免”立刻落到系统 Doze 白名单，不能等 ds_enter；
+  # 关着时只写配置，不碰系统——关了就真关，重新打开后下次进入深睡会补上。
+  if [ "$(_ds_enable)" = "1" ]; then
+    timeout 2 dumpsys deviceidle whitelist "+$_p" >/dev/null 2>&1
+    timeout 2 cmd deviceidle whitelist "+$_p" >/dev/null 2>&1
+  fi
   printf 'OK %s\n' "$_p"
 }
 
@@ -369,11 +403,11 @@ cmd_ds_white_del() {
   fi
   tr -d '\r' < "$DS_CONF" | grep -v -F -x -- "white=$_p" \
     | write_atomic "$DS_CONF" || die "WRITE" 5
-  # 不在深睡时系统白名单没人替我们撤，这里补一刀。
-  if [ "$(_ds_state_val dsactive)" != "1" ]; then
-    dumpsys deviceidle whitelist "-$_p" >/dev/null 2>&1
-    timeout 2 cmd deviceidle whitelist "-$_p" >/dev/null 2>&1
-  fi
+  # 立刻从系统白名单撤掉，深睡中也一样：守护只处理“新加入”，
+  # 不处理移除，等到退出深睡才撤等于用户删了却还一直豁免。
+  # 若该包同时在 push= 里，守护 5 分钟白名单复查会把它补回（那是 push 的保护）。
+  timeout 2 dumpsys deviceidle whitelist "-$_p" >/dev/null 2>&1
+  timeout 2 cmd deviceidle whitelist "-$_p" >/dev/null 2>&1
   printf 'OK %s\n' "$_p"
 }
 
@@ -381,10 +415,10 @@ cmd_ds_white_del() {
 cmd_apps_list() {
   if [ "${1:-}" = "all" ]; then
     pm list packages 2>/dev/null | sed -n 's/^package://p' \
-      | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort
+      | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort -u
   else
     pm list packages -3 2>/dev/null | sed -n 's/^package://p' \
-      | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort
+      | awk '{print $1}' | tr -d '\r' | grep -v '^$' | sort -u
   fi
   return 0
 }
@@ -398,14 +432,16 @@ cmd_safemode_off() {
 }
 
 cmd_pause() {
-  _ds_stop 暂停
+  # 先落暂停标记再停守护：反过来中间有个窗口，看门狗可能把刚停掉的又拉起来。
   touch "$PAUSE" 2>/dev/null || die "WRITE" 5
+  _ds_stop 暂停 || die "STOP" 7
   printf 'OK paused\n'
 }
 
 cmd_resume() {
   rm -f "$PAUSE" 2>/dev/null
-  _ds_log "已恢复深度睡眠（取消暂停）"
+  # 总开关关着时恢复暂停也不会启动守护，日志别写得像已经恢复了。
+  [ "$(_ds_enable)" = "1" ] && _ds_log "已恢复深度睡眠（取消暂停）"
   _ds_start
   printf 'OK resumed\n'
 }
@@ -426,11 +462,5 @@ case "${1:-}" in
   safemode_off)  cmd_safemode_off ;;
   pause)         cmd_pause ;;
   resume)        cmd_resume ;;
-  psg_status)    cmd_psg status ;;
-  psg_pkgs)      cmd_psg pkgs ;;
-  psg_add)       cmd_psg add "${2:-}" ;;
-  psg_del)       cmd_psg del "${2:-}" ;;
-  psg_set)       cmd_psg set "${2:-}" "${3:-}" ;;
-  psg_log)       cmd_psg log "${2:-}" ;;
   *)             echo "E/UNKNOWN" >&2; exit 9 ;;
 esac

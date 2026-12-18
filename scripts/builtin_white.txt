@@ -8,22 +8,12 @@
 # 升级不会塞回来（基准 builtin_white.base.txt 只补"新版清单新增"的包）。
 #
 # 一行一个包名；# 后面是给人看的名字，安装脚本不读，页面用它显示中文名。
-
-# ── 即时通讯 ──────────────────────────────────────────────────
-com.tencent.mm                    # 微信
-com.tencent.mobileqq              # 手机QQ
-com.tencent.tim                   # TIM
-com.tencent.wework                # 企业微信
-com.alibaba.android.rimet         # 钉钉
+# 微信/QQ/钉钉/音乐/健康类不在此清单：它们由策略迁移写成 nice=/push=（保活但不整包豁免 Doze），
+# 正在播放的媒体进入深睡时临时加白。以前先按 white= 加入、首次启动再迁出，纯属来回折腾。
 
 # ── 音乐 / 音频 ───────────────────────────────────────────────
-com.netease.cloudmusic            # 网易云音乐
-com.tencent.qqmusic               # QQ音乐
 com.luna.music                    # 汽水音乐
-com.kugou.android                 # 酷狗音乐
-cn.kuwo.player                    # 酷我音乐
 cmcc.music                        # 咪咕音乐
-com.ximalaya.ting.android         # 喜马拉雅
 com.huawei.music                  # 华为音乐
 com.miui.player                   # 小米音乐
 com.oplus.music                   # OPPO 音乐
@@ -39,15 +29,6 @@ com.maxmpz.audioplayer            # Poweramp
 org.videolan.vlc                  # VLC
 
 # ── 运动健康 ──────────────────────────────────────────────────
-com.mi.health                     # 小米运动健康
-com.xiaomi.hm.health              # 小米运动（Zepp Life）
-com.huawei.health                 # 华为运动健康
-com.hihonor.health                # 荣耀运动健康
-com.heytap.health                 # OPPO 健康
-com.heytap.health.international   # OHealth
-com.oplus.healthservice           # OPPO 健康服务
-com.vivo.health                   # vivo 健康
-com.sec.android.app.shealth       # 三星健康
 com.google.android.apps.fitness   # Google Fit
 com.huami.watch.hmwatchmanager    # Zepp
 com.garmin.android.apps.connectmobile  # Garmin Connect

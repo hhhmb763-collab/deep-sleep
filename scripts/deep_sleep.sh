@@ -10,6 +10,11 @@
 # 只认 $0 的基名：直接执行时进主循环，被 source 时只加载函数。
 
 CONF_DIR=${SOCFREQ_DATA_DIR:-/data/adb/deep_sleep}
+# 模块根目录（只在直接执行时成立；被 source 时 $0 是调用方，留空不误判）。
+case "$0" in
+    */scripts/deep_sleep.sh) DS_MODROOT=${0%/scripts/deep_sleep.sh} ;;
+    *) DS_MODROOT="" ;;
+esac
 DSLEEP_CONF=$CONF_DIR/dsleep.conf
 DS_SNAP=$CONF_DIR/ds_snap.conf
 DS_STATS=$CONF_DIR/ds_stats.conf
@@ -38,8 +43,6 @@ DS_FREEZE_ENABLED=0
 # 冻结移除之后，深睡只剩 Doze 这一件事，所以不再单设 Doze 开关：
 # 打开「自动深度睡眠」就是做 Doze，关掉就是什么都不做。恒为 1。
 DS_DOZE_ENABLED=1
-DS_FREEZE_WINDOW=180
-DS_FREEZE_RESCAN=60
 # Doze 时序（对齐 LSPDoze 的 DeepDoze）：
 #   息屏满 DS_DOZE_AT 秒 → force-idle；
 #   之后按 DS_DOZE_CHECK_MIN 里的分钟数复查，掉出 IDLE 就立刻重新收口，
@@ -48,13 +51,9 @@ DS_DOZE_AT=60
 DS_DOZE_CHECK_MIN="1 5 30 60"
 # 进 Doze 被闹钟守卫挡下时，隔这么久再试一次（避免每轮 tick 都问 dumpsys alarm）。
 DS_DOZE_RETRY=60
-DS_FREEZE_BATCH=8
 DS_FREEZE_GROUP_NAME=${DS_FREEZE_GROUP_NAME:-socfreq_ds}
 DS_FREEZE_LEDGER=$CONF_DIR/run/freeze.saved
 DS_FREEZE_QUEUE=$CONF_DIR/run/freeze.queue
-DS_SCAN_PS=$CONF_DIR/run/freeze.ps
-DS_SCAN_META=$CONF_DIR/run/freeze.meta
-DS_SCAN_CAND=$CONF_DIR/run/freeze.cand
 DS_EVENT_TMP=$CONF_DIR/run/ds_event.tmp
 DS_EVENT_FIFO=$CONF_DIR/run/ds_event.fifo
 # 深睡只做 Doze，不碰 CPU 频率/调度。
@@ -153,10 +152,10 @@ log_ds() {
 }
 
 atomic_write() {
-    local f="$1" perm="$2"
-    cat >"$f.tmp" 2>/dev/null || return 1
-    mv -f "$f.tmp" "$f" 2>/dev/null || return 1
-    chmod "$perm" "$f" 2>/dev/null
+    local f="$1" perm="$2" t="$1.tmp.$$"
+    cat >"$t" 2>/dev/null || { rm -f "$t" 2>/dev/null; return 1; }
+    chmod "$perm" "$t" 2>/dev/null
+    mv -f "$t" "$f" 2>/dev/null || { rm -f "$t" 2>/dev/null; return 1; }
     return 0
 }
 
@@ -263,17 +262,21 @@ ds_charging() {
 # 默认短信应用：Doze 只会把它的 SMS 广播压到出 Doze 才发，用户看到的就是
 # "解锁后一下收到半小时前的短信"。用户名单里没有它时，进入时临时加白，
 # 退出时撤掉（和媒体保护同一套）。优先问系统角色，再退回旧 setting 和常见包名。
+ds_sms_cache=""
+DS_SMS_PKG=""
 ds_sms_pkg() {
     local p
+    DS_SMS_PKG="$ds_sms_cache"
+    [ -n "$DS_SMS_PKG" ] && return 0
     p="$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '\r' | head -n 1)"
-    case "$p" in ''|null) ;; *) echo "$p"; return 0 ;; esac
+    case "$p" in ''|null) ;; *) ds_sms_cache="$p"; DS_SMS_PKG="$p"; return 0 ;; esac
     p="$(settings get secure sms_default_application 2>/dev/null | tr -d '\r')"
-    case "$p" in ''|null) ;; *) echo "$p"; return 0 ;; esac
+    case "$p" in ''|null) ;; *) ds_sms_cache="$p"; DS_SMS_PKG="$p"; return 0 ;; esac
     for p in com.hihonor.mms com.huawei.mms com.android.mms \
              com.google.android.apps.messaging com.samsung.android.messaging \
              com.oplus.mms com.coloros.mms com.miui.mms com.vivo.mms; do
         pm list packages "$p" 2>/dev/null | grep -qx "package:$p" && {
-            echo "$p"; return 0
+            ds_sms_cache="$p"; DS_SMS_PKG="$p"; return 0
         }
     done
     return 1
@@ -286,7 +289,7 @@ ds_alarm_soon() {
     nows=$(now)
     timeout 3 dumpsys alarm 2>/dev/null | awk -v now="$nows" -v win="$ALARM_GUARD_SEC" '
         /Alarm\{/ {
-            if (tolower($0) !~ /alarmclock|deskclock|calendar|reminder|todo|task/) next
+            if (tolower($0) !~ /alarmclock|deskclock|clock|calendar|reminder|todo|task/) next
             if (!match($0, /origWhen[ =][0-9]+/)) next
             s = substr($0, RSTART, RLENGTH)
             sub(/^origWhen[ =]/, "", s)
@@ -335,23 +338,6 @@ EOF
 
 DS_WHITE=""
 ds_conf_raw=""
-# 读一个 0/1 的标量键；缺省或值不合法就退回默认值。
-# 有了它，冻结和唤醒锁这两项可以在不动代码、不改环境变量的前提下单独关掉，
-# 用来做"开/关"对照 —— 待机耗电这种问题，只有对照才说得清是谁的账。
-ds_conf_opt() {
-    local k="$1" d="$2" v
-    [ -f "$DSLEEP_CONF" ] || { echo "$d"; return 0; }
-    v=$(awk -v k="$k" '
-        $0 ~ "^[[:space:]]*" k "[[:space:]]*=" {
-            v = $0
-            sub(/^[^=]*=/, "", v)
-            sub(/#.*/, "", v)
-            gsub(/[[:space:]]/, "", v)
-            print v
-            exit
-        }' "$DSLEEP_CONF" 2>/dev/null)
-    case "$v" in 0|1) echo "$v" ;; *) echo "$d" ;; esac
-}
 # 按内容热重载。不用 mtime：/data 下面 stat 的秒级时间戳会让
 # "同一秒内连改两下"的第二下永远读不到（开关刚开又加白名单就会漏）。
 ds_conf_load() {
@@ -384,34 +370,17 @@ ds_conf_list() {
             sub(/^[^=]*=/, "", v)
             sub(/#.*/, "", v)
             gsub(/[[:space:]\r]/, "", v)
-            if (v != "") print v
+            # 只收包名形状的值并去重：配置里混进 * 之类字符时，
+            # 后面 for pkg in $(...) 会做 glob 展开，把文件名当包名处理。
+            if (v ~ /^[A-Za-z0-9_][A-Za-z0-9_.]*(:[A-Za-z0-9_.-]+)?$/ && !(v in seen)) {
+                seen[v] = 1; print v
+            }
         }' "$DSLEEP_CONF" 2>/dev/null | tr '\n' ',' | sed 's/,$//'
     return 0
 }
 
 ds_list_has() {
     case ",$1," in *",$2,"*) return 0 ;; esac
-    return 1
-}
-
-# 列表里出现包名即算（忽略 :proc 后缀）。
-ds_pkg_in_push() {
-    local e
-    for e in $(echo "$DS_PUSH" | tr ',' ' '); do
-        [ "${e%%:*}" = "$1" ] && return 0
-    done
-    return 1
-}
-
-# 进程名（cmdline 第一段，通常是 pkg 或 pkg:proc）命中 push 列表。
-ds_push_match_proc() {
-    local e
-    for e in $(echo "$DS_PUSH" | tr ',' ' '); do
-        case "$e" in
-            *:*) [ "$e" = "$1" ] && return 0 ;;
-            *) [ "${1%%:*}" = "$e" ] && return 0 ;;
-        esac
-    done
     return 1
 }
 
@@ -444,7 +413,8 @@ ds_white_add() {
     timeout 2 dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1
     # 部分 ROM 只认 cmd 这一路；两条都发，幂等。
     timeout 2 cmd deviceidle whitelist "+$pkg" >/dev/null 2>&1
-    ds_added="$ds_added $pkg"
+    # 复查补回时 ds_added 里已有它，别重复记账（退出时会对每个重复项各发两条撤白命令）。
+    case " $ds_added " in *" $pkg "*) ;; *) ds_added="$ds_added $pkg" ;; esac
 }
 
 # 用户白名单里的包永远不移除（那是永久豁免）。
@@ -886,11 +856,11 @@ ds_doze_once() {
     [ "$DS_DOZE_ENABLED" = "1" ] || return 0
     [ "$ds_doze_sent" = "1" ] && return 0
     ds_doze_sent=1
-    ds_doze_force
-    # 快照要在这里重写一次：进入时写的是 dozed=0，真正发过 force-idle 之后
-    # 不更新的话，被 kill -9 / 断电后启动会以为"没 force 过"，跳过 unforce，
-    # 亮屏期间系统仍在 forced Doze（后台被压、通知延迟）。
+    # 先写快照再发 force-idle：发命令途中被 kill -9 / 断电，启动还原时
+    # 也知道要 unforce。代价是极小概率快照写了但命令没发出去，
+    # 还原时多一次无害的 unforce。
     ds_snap_write
+    ds_doze_force
     ds_doze_step=0
     ds_doze_next=$(( $(now) + $(ds_doze_interval 0) ))
 }
@@ -1108,34 +1078,6 @@ ds_policy_migrate_v3() {
 
 # ============================ 进入 / 退出 =====================================
 
-# 深睡关闭时也要把"永久豁免 + push 基包 + IM"落到系统 Doze 白名单。
-# 旧迁移会把微信/QQ 从系统白名单撤掉，而 white= 只在 ds_enter 里加；
-# 深睡一关，两者都不生效，熄屏后通知就会被 Doze 压掉或延迟。
-# NoActive 接管时完全不碰，避免抢它的 Doze 控制权。
-ds_keep_doze() {
-    local installed pkgs p
-    [ -f "$DSLEEP_CONF" ] || return 0
-    if [ -d "/data/adb/modules/NoActive" ] || [ -d "/data/adb/modules/noactive" ]; then
-        return 0
-    fi
-    ds_conf_load
-    installed="$(pm list packages 2>/dev/null | sed 's/^package://' | tr -d '\r')"
-    [ -n "$installed" ] || return 0
-    pkgs=""
-    pkgs="$pkgs $(echo "$DS_WHITE" | tr ',' ' ')"
-    # push=com.tencent.mm:push -> 取冒号前的包名
-    for p in $(echo "$DS_PUSH" | tr ',' ' '); do pkgs="$pkgs ${p%%:*}"; done
-    # 迁移撤掉的 IM：深睡关闭时把整包放回系统白名单，否则通知会被压。
-    pkgs="$pkgs com.tencent.mm com.tencent.mobileqq com.tencent.tim com.tencent.wework com.alibaba.android.rimet"
-    for p in $pkgs; do
-        [ -n "$p" ] || continue
-        printf '%s\n' "$installed" | grep -qx -- "$p" || continue
-        timeout 2 dumpsys deviceidle whitelist "+$p" >/dev/null 2>&1
-        timeout 2 cmd deviceidle whitelist "+$p" >/dev/null 2>&1
-    done
-    log_ds "永久豁免已同步到系统 Doze 白名单（深睡关闭也生效）"
-}
-
 ds_enter() {
     local old_white pkg n=0 sms
     old_white=""
@@ -1152,6 +1094,8 @@ ds_enter() {
         [ "$DS_DOZE_ENABLED" = "1" ] || continue
         ds_white_add "$pkg" "$old_white"
     done
+    # 中途被 kill -9 时快照里已有这批账本，启动/卸载能按账本还原。
+    ds_snap_write
     if [ "$DS_DOZE_ENABLED" = "1" ]; then
         # push= 的包要进 Doze 白名单：现在已经不冻进程了，Doze 是唯一会压后台的
         # 机制，不把它放进白名单，熄屏后消息会被压到维护窗口才进来。
@@ -1164,7 +1108,7 @@ ds_enter() {
         done
         # 默认短信应用不在名单里也要临时加白：否则 SMS 广播会被压到出 Doze 才发。
         # 退出时按 ds_added 撤掉；用户名单里的那条不会被撤。
-        sms="$(ds_sms_pkg)"
+        ds_sms_pkg; sms="$DS_SMS_PKG"
         if [ -n "$sms" ]; then
             case ",$DS_WHITE," in
                 *",$sms,"*) : ;;
@@ -1185,7 +1129,7 @@ ds_enter() {
         {
             _snapv="$(ds_white_snapshot)"
             _miss=""
-            _check="$DS_WHITE $(ds_push_pkg_list | tr ',' ' ') $ds_added"
+            _check="$(echo "$DS_WHITE" | tr ',' ' ') $(ds_push_pkg_list | tr ',' ' ') $ds_added"
             for pkg in $_check; do
                 [ -n "$pkg" ] || continue
                 case ",$_snapv," in *",$pkg,"*) ;; *) _miss="$_miss $pkg" ;; esac
@@ -1244,18 +1188,27 @@ ds_exit() {
 
 # ============================ 状态文件 ========================================
 # 只放本功能自己的键。dsactive=1 时前端显示「深度睡眠中」。
+ds_board_cache_key=""
+ds_board_cache=""
 ds_state_write() {
-    local new dsw dswc
-    dsw=""
-    [ -n "$ds_run_list" ] && dsw="$(echo "$ds_run_list" | sort -k2 -rn -k1,1 | head -12 | awk -v w=",$DS_WHITE," '
-        { sep=(NR>1)?",":""
-          flag=(index(w, "," $1 ",")>0)?1:0
-          printf "%s%s:%d:%d", sep, $1, $2, flag }')"
-    dswc=""
-    [ -n "$ds_cur_list" ] && dswc="$(echo "$ds_cur_list" | sort -k2 -rn -k1,1 | head -12 | awk -v w=",$DS_WHITE," '
-        { sep=(NR>1)?",":""
-          flag=(index(w, "," $1 ",")>0)?1:0
-          printf "%s%s:%d:%d", sep, $1, $2, flag }')"
+    local new dsw dswc key
+    # 亮屏时每 2 秒一轮巡检都要写状态；榜单没变就别每轮 sort+awk 重算两遍。
+    key="$ds_run_list|$ds_cur_list|$DS_WHITE"
+    if [ "$key" = "$ds_board_cache_key" ]; then
+        dsw="${ds_board_cache%%|*}"; dswc="${ds_board_cache#*|}"
+    else
+        dsw=""
+        [ -n "$ds_run_list" ] && dsw="$(echo "$ds_run_list" | sort -k2 -rn -k1,1 | head -12 | awk -v w=",$DS_WHITE," '
+            { sep=(NR>1)?",":""
+              flag=(index(w, "," $1 ",")>0)?1:0
+              printf "%s%s:%d:%d", sep, $1, $2, flag }')"
+        dswc=""
+        [ -n "$ds_cur_list" ] && dswc="$(echo "$ds_cur_list" | sort -k2 -rn -k1,1 | head -12 | awk -v w=",$DS_WHITE," '
+            { sep=(NR>1)?",":""
+              flag=(index(w, "," $1 ",")>0)?1:0
+              printf "%s%s:%d:%d", sep, $1, $2, flag }')"
+        ds_board_cache_key="$key"; ds_board_cache="$dsw|$dswc"
+    fi
     new="enable=$ds_enabled
 dsactive=$ds_active
 wcsince=$ds_wcsince
@@ -1275,6 +1228,15 @@ ds_tick() {
     ds_tick_stamp=$(date '+%m-%d %H:%M:%S.000')
     ds_conf_load
     t=$(now)
+    # 运行中被暂停 / 进安全模式 / 模块被停用或标记卸载：立刻退出并还原。
+    # 以前只在启动时查，守护跑起来之后这些标记对它不起作用。
+    if [ -f "$CONF_DIR/pause" ] || [ -f "$CONF_DIR/safemode" ] \
+       || { [ -n "$DS_MODROOT" ] && { [ -f "$DS_MODROOT/disable" ] || [ -f "$DS_MODROOT/remove" ]; }; }; then
+        [ "$ds_active" = "1" ] && ds_exit "暂停/停用"
+        ds_state_write
+        ds_quit=1
+        return 0
+    fi
     charging=0; ds_charging && charging=1
 
     # 拔电重置与是否深睡无关：充电时拔线也要重计累计榜。
@@ -1360,7 +1322,7 @@ ds_tick() {
     # 等于同一轮里把同一份清单 dump 了 N 遍。
     # 用 ds_white_seen 而不是 ds_added 做守卫：Doze 关着时 ds_added 恒空，
     # 用它会每轮重跑一遍并刷日志。
-    _snap=""; _snap_done=0
+    _snap=""; _snap_done=0; _snap_dirty=0
     for pkg in $(echo "$DS_WHITE" | tr ',' ' '); do
         [ -n "$pkg" ] || continue
         case " $ds_white_seen " in *" $pkg "*) continue ;; esac
@@ -1368,40 +1330,51 @@ ds_tick() {
         if [ "$DS_DOZE_ENABLED" = "1" ]; then
             [ "$_snap_done" = "1" ] || { _snap="$(ds_white_snapshot)"; _snap_done=1; }
             ds_white_add "$pkg" "$_snap"
+            _snap="$_snap$pkg,"
         fi
         ds_appops_boost "$pkg"
-        ds_snap_write
-        log_ds "新加入白名单的应用已加白"
+        _snap_dirty=1
+        log_ds "新加入白名单的应用已加白：$pkg"
     done
+    [ "$_snap_dirty" = "1" ] && ds_snap_write
 
     # 深睡期间每 5 分钟确认白名单还在：ColorOS 等 ROM 可能清掉系统条目。
     if [ $((t - ds_last_white_check)) -ge "$WHITE_RECHECK_INTERVAL" ]; then
         ds_last_white_check=$t
         if [ "$DS_DOZE_ENABLED" = "1" ]; then
             _re_snap="$(ds_white_snapshot)"
+            _re_dirty=0
             for pkg in $(echo "$DS_WHITE" | tr ',' ' ') $(ds_push_pkg_list | tr ',' ' '); do
                 [ -n "$pkg" ] || continue
                 case ",$_re_snap," in
                     *",$pkg,"*) ;;
                     *) ds_white_add "$pkg" "$_re_snap"
+                       _re_snap="$_re_snap$pkg,"
                        ds_appops_boost "$pkg"
-                       ds_snap_write
+                       _re_dirty=1
                        log_ds "白名单被系统移除，已补回：$pkg" ;;
                 esac
             done
+            [ "$_re_dirty" = "1" ] && ds_snap_write
         fi
     fi
 
     if [ $((t - ds_last_media)) -ge "$MEDIA_CHECK_INTERVAL" ]; then
         ds_last_media=$t
         media="$(ds_media_playing)"
+        _m_snap=""; _m_dirty=0
         for pkg in $media; do
             case " $ds_added " in *" $pkg "*) continue ;; esac
             # Doze 关着就不加白：加白是"整包豁免 Doze"，正是要能关掉的那部分。
-            [ "$DS_DOZE_ENABLED" = "1" ] && ds_white_add "$pkg" "$(ds_white_snapshot)"
-            ds_snap_write
-            log_ds "检测到媒体播放，已临时加白保护"
+            if [ "$DS_DOZE_ENABLED" = "1" ]; then
+                [ -n "$_m_snap" ] || _m_snap="$(ds_white_snapshot)"
+                ds_white_add "$pkg" "$_m_snap"
+                _m_snap="$_m_snap$pkg,"
+            fi
+            _m_dirty=1
+            log_ds "检测到媒体播放，已临时加白保护：$pkg"
         done
+        [ "$_m_dirty" = "1" ] && ds_snap_write
     fi
 
     # 冻结（墓碑）已移除：这里不再扫描候选、不再入组、不再冻进程。
@@ -1549,7 +1522,9 @@ ds_lock_acquire() {
         i=$((i + 1))
     done
     # 刚创建、还没写 pid 的锁是“另一个实例正在启动”，绝不能抢；只有陈旧锁才清。
-    age=$(( $(now) - $(stat -c %Y "$DS_LOCK_DIR" 2>/dev/null || echo 0) ))
+    _mt=$(stat -c %Y "$DS_LOCK_DIR" 2>/dev/null)
+    case "$_mt" in ''|*[!0-9]*) _mt=$(now) ;; esac
+    age=$(( $(now) - _mt ))
     if [ "$age" -lt 30 ]; then
         log_ds "运行锁刚被创建，按启动中处理，本次不重复启动"
         return 1
@@ -1610,7 +1585,7 @@ ds_builtin_white_once() {
     base="$CONF_DIR/builtin_white.base.txt"
     [ -f "$new" ] && [ -f "$DSLEEP_CONF" ] && [ ! -f "$base" ] || return 0
     inst="$CONF_DIR/.bwinst.$$"
-    pm list packages --user all 2>/dev/null | sed -n 's/^package://p' \
+    pm list packages 2>/dev/null | sed -n 's/^package://p' \
         | awk '{print $1}' | tr -d '\r' | sort -u > "$inst" 2>/dev/null
     [ -s "$inst" ] || { rm -f "$inst"; return 0; }
     [ -n "$(tail -c 1 "$DSLEEP_CONF" 2>/dev/null)" ] && printf '\n' >> "$DSLEEP_CONF"
@@ -1637,6 +1612,14 @@ ds_main() {
     echo $$ > "$PIDFILE" 2>/dev/null
     trap 'ds_shutdown' 0 1 2 3 15
     ds_conf_load
+    # 暂停 / 安全模式 / 模块停用时不接管：启动方都拦了，这里再兜一层，
+    # 手动跑脚本或旧版看门狗拉起也不会绕过。
+    _root=$(cd "${0%/*}/.." 2>/dev/null && pwd)
+    if [ -f "$CONF_DIR/pause" ] || [ -f "$CONF_DIR/safemode" ] \
+       || [ -f "$_root/disable" ] || [ -f "$_root/remove" ]; then
+        log_ds "暂停/安全模式/模块停用中，深睡守护不启动"
+        exit 0
+    fi
     # 外部墓碑（NoActive）接管冻结/Doze 时，本模块不再做任何策略迁移。
     # 必须在 ds_policy_migrate 之前拦，否则开机就会去增删系统白名单。
     if [ -d "/data/adb/modules/NoActive" ] || [ -d "/data/adb/modules/noactive" ]; then
@@ -1690,10 +1673,6 @@ ds_main() {
 
 case "${0##*/}" in
     deep_sleep.sh)
-        if [ "${1:-}" = "--keep" ]; then
-            ds_keep_doze
-            exit 0
-        fi
         ds_main
         ;;
 esac
