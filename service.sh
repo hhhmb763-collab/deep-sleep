@@ -96,6 +96,8 @@ ds_alive() {
 
 ds_start() {
   [ -f "$DS_SH" ] || return 0
+  [ -f "$MODDIR/disable" ] && return 0
+  [ -f "$MODDIR/remove" ] && return 0
   [ -f "$PAUSE" ] && return 0
   [ -f "$DATA/safemode" ] && return 0
   # 外部墓碑已接管 Doze/冻结：本模块不再拉起深睡进程，避免抢白名单。
@@ -128,6 +130,8 @@ PSG_CONF="$PSG_DATA/config.conf"
 # 总开关：配置文件不存在时按开启处理（老用户升级后行为不变）。
 psg_wanted() {
   [ -f "$PSG_SH" ] || return 1
+  [ -f "$MODDIR/disable" ] && return 1
+  [ -f "$MODDIR/remove" ] && return 1
   [ -f "$DATA/safemode" ] && return 1
   [ -f "$PSG_CONF" ] || return 0
   _pe=$(awk '
@@ -184,7 +188,12 @@ psg_start() {
   ds_start
   while true; do
     [ -f "$MODDIR/remove" ] && exit 0
-    [ -f "$MODDIR/disable" ] && exit 0
+    if [ -f "$MODDIR/disable" ]; then
+      # 模块被停用：两个守护会自己退出还原，看门狗留着空转等重新开启，
+      # 这样停用→开启不用重启手机，10 秒内按各自总开关重新拉起。
+      "$SLEEP" 10
+      continue
+    fi
     [ ! -f "$PAUSE" ] && ds_start
     psg_start
     "$SLEEP" 60
