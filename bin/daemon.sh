@@ -211,7 +211,7 @@ evaluate() {
             esac
         fi
         if [ $(( _now - GONE_SINCE )) -ge "$EXIT_GRACE" ]; then
-            if ensure_on; then psg_log "已开启省电模式"; fi
+            if ensure_on; then psg_log "已开启省电模式（电量=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)%）"; fi
         fi
         set_scene stopped ""
     fi
@@ -241,7 +241,7 @@ fi
 
 trap cleanup TERM INT HUP
 
-psg_log "守护启动 pid=$$ 模式=${LOG_MODE} 目标=${TARGETS:-无} 充电规则=${CHARGE_OFF}"
+psg_log "守护启动 pid=$$ 模式=${LOG_MODE} 目标=${TARGETS:-无} 充电规则=${CHARGE_OFF} 电量=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)%"
 evaluate
 write_runtime
 psg_now

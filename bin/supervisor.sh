@@ -32,8 +32,9 @@ while :; do
         exit 0
     fi
     psg_now; _psg_t0=$PSG_NOW
-    sh "$MODDIR/bin/daemon.sh"
+    sh "$MODDIR/bin/daemon.sh"; _psg_rc=$?
     psg_now
+    psg_log "守护退出（退出码=$_psg_rc，本轮运行 $(( PSG_NOW - _psg_t0 )) 秒）"
     # 守护秒退说明有问题（配置/环境），退避久一点，别 5 秒一轮刷日志和 fork。
     if [ $(( PSG_NOW - _psg_t0 )) -lt 10 ]; then
         sleep 30

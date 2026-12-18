@@ -287,10 +287,11 @@ ds_sms_pkg() {
 
 # 闹钟守卫：时钟/日历/待办类应用有 ALARM_GUARD_SEC 内要响的闹钟时，不进入深睡。
 # 按 Alarm{} 行里的包名/组件关键字识别，取 origWhen；只让路临近的一次。
+DS_ALARM_DETAIL=""
 ds_alarm_soon() {
-    local nows
+    local nows out
     nows=$(now)
-    timeout 3 dumpsys alarm 2>/dev/null | awk -v now="$nows" -v win="$ALARM_GUARD_SEC" '
+    out=$(timeout 3 dumpsys alarm 2>/dev/null | awk -v now="$nows" -v win="$ALARM_GUARD_SEC" '
         /Alarm\{/ {
             # 只认 tag 段里的闹钟/日历/提醒：整行匹配会把日历同步、待办同步等
             # 普通 alarm 也算成闹钟，整夜把深睡拦在门外。
@@ -303,9 +304,14 @@ ds_alarm_soon() {
             t = s + 0
             # 有的 ROM 打毫秒、有的打秒
             if (t > 100000000000) t = t / 1000
-            if (t > now && t - now <= win) { f = 1; exit }
+            if (t > now && t - now <= win) {
+                printf "%s，约 %d 分钟后", tag, (t - now) / 60
+                f = 1; exit
+            }
         }
-        END { exit !f }'
+        END { exit !f }')
+    DS_ALARM_DETAIL="$out"
+    [ -n "$out" ]
 }
 
 # 主守护报的"游戏在前台"：game_pkg 和 fg 相同才算。
@@ -463,7 +469,7 @@ ds_snap_restore_if_any() {
     fi
     for a in $added; do ds_white_del "$a"; done
     rm -f "$DS_SNAP"
-    log_ds "检测到上次未正常退出，已按存档还原"
+    log_ds "检测到上次未正常退出，已按存档还原（撤临时加白 $(echo $added | wc -w) 个，撤销 Doze=${dozed:-0}）"
 }
 
 # ============================ 唤醒统计 ========================================
@@ -852,10 +858,10 @@ ds_doze_interval() {
 # 真正下命令。不动 ds_doze_sent，所以复查发现掉出来时也走这里。
 ds_doze_force() {
     if timeout 2 cmd deviceidle force-idle deep >/dev/null 2>&1; then
-        log_ds "系统已接受一次深度休眠请求"
+        log_ds "系统已接受深度休眠请求（熄屏已 $(( $(now) - ds_screen_off_ts )) 秒）"
         return 0
     elif timeout 2 dumpsys deviceidle force-idle deep >/dev/null 2>&1; then
-        log_ds "系统已接受一次兼容休眠请求"
+        log_ds "系统已接受兼容休眠请求（熄屏已 $(( $(now) - ds_screen_off_ts )) 秒）"
         return 0
     fi
     log_ds "深度休眠命令未被接受，稍后重试"
@@ -900,7 +906,7 @@ ds_doze_check() {
         ds_snap_write
         if [ $((t - ds_alarm_logged)) -ge 600 ]; then
             ds_alarm_logged=$t
-            log_ds "闹钟在 ${ALARM_GUARD_SEC} 秒内，暂停系统 Doze 收口"
+            log_ds "闹钟在 ${ALARM_GUARD_SEC} 秒内，暂停系统 Doze 收口（$DS_ALARM_DETAIL）"
         fi
         return 0
     fi
@@ -1214,11 +1220,13 @@ ds_enter() {
     ds_cur_base="$(ds_wakes_collect)"
     ds_wakes_save
     ds_active=1
-    log_ds "已进入（保护 $n 个应用）"
+    ds_enter_ts=$(now)
+    log_ds "已进入（豁免 $n 个，推送放行 $(ds_push_pkg_list | tr ',' ' ' | wc -w) 个，本次临时加白 $(echo $ds_added | wc -w) 个，熄屏已 $((ds_enter_ts - ds_screen_off_ts)) 秒）"
 }
 
 ds_exit() {
-    local pkg
+    local pkg _ds_sent="$ds_doze_sent" _ds_added_n
+    _ds_added_n=$(echo $ds_added | wc -w)
     # 先尝试恢复唤醒锁；冻结中的进程可能让 appops 写不进去，解冻后再按留下的账本重试。
     ds_ops_restore_all
     ds_freeze_thaw_all
@@ -1242,7 +1250,7 @@ ds_exit() {
     ds_doze_next=0
     ds_wait_sec=0
     ds_alarm_wait=0
-    log_ds "已退出（$1），冻结/唤醒锁与白名单已还原"
+    log_ds "已退出（$1，本次深睡 $(( $(now) - ${ds_enter_ts:-$(now)} )) 秒，Doze 收口=$_ds_sent，撤临时加白 $_ds_added_n 个），唤醒锁与白名单已还原"
 }
 
 # ============================ 状态文件 ========================================
@@ -1365,7 +1373,7 @@ ds_tick() {
                     ds_alarm_wait=1
                     if [ $((t - ds_alarm_logged)) -ge 600 ]; then
                         ds_alarm_logged=$t
-                        log_ds "闹钟在 ${ALARM_GUARD_SEC} 秒内，暂不进入深睡"
+                        log_ds "闹钟在 ${ALARM_GUARD_SEC} 秒内，暂不进入深睡（$DS_ALARM_DETAIL）"
                     fi
                     ds_state_write
                     return 0
@@ -1448,7 +1456,7 @@ ds_tick() {
             if ds_alarm_soon; then
                 if [ $((t - ds_alarm_logged)) -ge 600 ]; then
                     ds_alarm_logged=$t
-                    log_ds "闹钟在 ${ALARM_GUARD_SEC} 秒内，暂不进入系统 Doze"
+                    log_ds "闹钟在 ${ALARM_GUARD_SEC} 秒内，暂不进入系统 Doze（$DS_ALARM_DETAIL）"
                 fi
             else
                 ds_doze_once
@@ -1716,7 +1724,7 @@ ds_main() {
     ds_wait_pid=""
     rm -f "$DS_EVENT_TMP" "$DS_EVENT_FIFO" 2>/dev/null
     ds_loop_started=1
-    log_ds "深睡守护已启动（pid=$$），等待熄屏"
+    log_ds "深睡守护已启动（pid=$$，豁免 $(echo $DS_WHITE | tr ',' ' ' | wc -w) 个，推送 $(ds_push_pkg_list | tr ',' ' ' | wc -w) 个，保活 $(echo $DS_NICE | tr ',' ' ' | wc -w) 个，Doze=$DS_DOZE_ENABLED，闹钟守卫=${ALARM_GUARD_SEC}s），等待熄屏"
     while true; do
         ds_quit=0
         ds_tick
