@@ -464,13 +464,30 @@ input.txt:focus{
   margin-left:6px;font-size:11px;font-weight:600;color:#64748b;
   font-family:"JetBrains Mono",ui-monospace,monospace;
 }
-pre{
+pre,.logbox{
   background:transparent;color:var(--term-text);
-  padding:14px 16px;
-  font:11.5px/1.7 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  padding:12px 14px;
+  font:11.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   white-space:pre-wrap;word-break:break-all;
-  max-height:430px;overflow:auto;
+  max-height:52vh;overflow:auto;
+  -webkit-overflow-scrolling:touch;
 }
+.logline{padding:2.5px 6px;border-radius:6px}
+.logline:nth-child(even){background:rgba(148,163,184,.05)}
+.logline .lt{color:#5b6b82;margin-right:7px;white-space:nowrap}
+.logline.lv-err{color:#fda4af;background:rgba(225,29,72,.10)}
+.logline.lv-warn{color:#fcd34d;background:rgba(217,119,6,.09)}
+.logline.lv-ok{color:#6ee7b7}
+.logline.lv-info{color:#7dd3fc}
+.log-empty{padding:26px 10px;text-align:center;color:#5b6b82}
+.log-meta{
+  display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin:10px 2px 0;font-size:11px;color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+.log-tools{display:flex;gap:8px;margin-bottom:12px}
+.log-tools .searchrow{flex:1;margin:0}
+.btn.mini.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
 
 /* 停用提示条 */
 #psg-offhint{
@@ -671,7 +688,16 @@ footer{
         <button data-src="sleep">深睡</button>
         <button data-src="psg">省电守卫</button>
       </div>
+      <div class="log-tools">
+        <div class="searchrow">
+          <span class="s-ic"><i data-lucide="search"></i></span>
+          <input class="txt" id="log-q" placeholder="过滤日志关键字…" autocomplete="off">
+        </div>
+        <button class="btn mini" id="log-copy">复制</button>
+      </div>
       <div class="toolbar">
+        <button class="btn mini on" id="log-auto">自动刷新</button>
+        <button class="btn mini on" id="log-follow">跟随底部</button>
         <button class="btn mini" id="log-refresh">刷新</button>
         <button class="btn mini danger" id="log-clear-one">清空当前</button>
         <button class="btn mini danger" id="log-clear-all">清空全部</button>
@@ -679,10 +705,11 @@ footer{
       <div class="term-shell">
         <div class="term-bar">
           <span></span><span></span><span></span>
-          <b>daemon.log — tail -n 200</b>
+          <b id="log-title">service.log — tail -n 200</b>
         </div>
-        <pre id="logbox">读取中…</pre>
+        <div class="logbox" id="logbox"><div class="log-empty">读取中…</div></div>
       </div>
+      <div class="log-meta"><span id="log-count"></span><span id="log-updated"></span></div>
     </div>
   </section>
 
@@ -1115,11 +1142,69 @@ document.querySelectorAll('.boardtabs button').forEach(b=>b.onclick=()=>{
 });
 
 /* ── 日志 ─────────────────────────────────────────────────────── */
-let logSrc='service';
-async function loadLog(){
-  try{$('#logbox').textContent=await api('logs',logSrc,'200');}
-  catch(e){$('#logbox').textContent='读取失败：'+e.message;}
+let logSrc='service',logRaw='',logAuto=true,logFollow=true;
+const LOG_FILES={service:'service.log',sleep:'dsleep.log',psg:'log/daemon.log'};
+function logLevel(line){
+  if(/失败|错误|异常|未生效|未被接受|拒绝|崩溃/.test(line))return 'lv-err';
+  if(/警告|暂停|已关闭|已退出|安全模式|暂不|让路|未运行|已停止/.test(line))return 'lv-warn';
+  if(/已开启|已启动|已接受|已恢复|已补入|已进入|收口|运行中/.test(line))return 'lv-ok';
+  if(/闹钟|白名单|豁免|充电|媒体/.test(line))return 'lv-info';
+  return '';
 }
+function renderLog(){
+  const box=$('#logbox');
+  const q=$('#log-q').value.trim().toLowerCase();
+  const lines=logRaw.split(/\r?\n/).filter(l=>l.trim()&&(!q||l.toLowerCase().indexOf(q)>=0));
+  const nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+  const oldTop=box.scrollTop;
+  box.innerHTML=lines.length?lines.map(l=>{
+    const m=/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\s+(.*)$/.exec(l);
+    const body=m?'<span class="lt">'+esc(m[1])+'</span>'+esc(m[2]):esc(l);
+    return '<div class="logline '+logLevel(l)+'">'+body+'</div>';
+  }).join(''):'<div class="log-empty">'+(q?'没有匹配「'+esc(q)+'」的日志':'暂无日志')+'</div>';
+  // 自动刷新不打断正在翻看旧日志的人：贴着底部或开了跟随才滚到底。
+  if(logFollow||nearBottom)box.scrollTop=box.scrollHeight;
+  else box.scrollTop=oldTop;
+  const total=logRaw.split(/\r?\n/).filter(l=>l.trim()).length;
+  $('#log-count').textContent=q?('显示 '+lines.length+' / '+total+' 行'):('共 '+total+' 行');
+  $('#log-title').textContent=LOG_FILES[logSrc]+' — tail -n 200';
+}
+async function loadLog(){
+  try{
+    logRaw=await api('logs',logSrc,'200');
+    renderLog();
+    const d=new Date();
+    $('#log-updated').textContent='更新于 '+String(d.getHours()).padStart(2,'0')+':'
+      +String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+  }catch(e){
+    $('#logbox').innerHTML='<div class="log-empty">读取失败：'+esc(e.message)+'</div>';
+  }
+}
+$('#log-q').addEventListener('input',renderLog);
+$('#log-auto').onclick=e=>{
+  logAuto=!logAuto;
+  e.currentTarget.classList.toggle('on',logAuto);
+  notice(logAuto?'日志自动刷新：开':'日志自动刷新：关');
+};
+$('#log-follow').onclick=e=>{
+  logFollow=!logFollow;
+  e.currentTarget.classList.toggle('on',logFollow);
+  if(logFollow){const b=$('#logbox');b.scrollTop=b.scrollHeight;}
+};
+$('#log-copy').onclick=async()=>{
+  const text=logRaw.trim();
+  if(!text){notice('暂无日志可复制');return;}
+  try{
+    await navigator.clipboard.writeText(text);
+    notice('已复制当前日志（'+text.split(/\r?\n/).length+' 行）');
+  }catch(e){
+    const ta=document.createElement('textarea');
+    ta.value=text;document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');notice('已复制当前日志');}
+    catch(_){notice('复制失败，请长按日志手动选择','var(--err)');}
+    ta.remove();
+  }
+};
 document.querySelectorAll('.logtabs button').forEach(b=>b.onclick=()=>{
   logSrc=b.dataset.src;
   document.querySelectorAll('.logtabs button').forEach(x=>x.classList.toggle('on',x===b));
@@ -1172,7 +1257,7 @@ function refresh(){
   }catch(e){}
 })();
 setInterval(refresh,3000);
-setInterval(()=>{if(tab==='log'&&!document.hidden)loadLog();},12000);
+setInterval(()=>{if(tab==='log'&&logAuto&&!document.hidden)loadLog();},12000);
 </script>
 </body>
 </html>
