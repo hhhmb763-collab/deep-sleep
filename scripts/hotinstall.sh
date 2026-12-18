@@ -65,13 +65,30 @@ if [ -f "$DS_SH" ] && [ ! -f "$PAUSE" ]; then
   fi
 fi
 
-# 3) 旧版省电守卫：纯深睡版不再包含它。热安装不重启，旧进程还活着的话
-#    会继续抢系统省电开关，这里只停掉、不再拉起，也不改当前省电模式状态。
-_old_psg=0
-pgrep -f "modules/deep_sleep/bin/(daemon|supervisor)\.sh" >/dev/null 2>&1 && _old_psg=1
+# 3) 省电守卫：停旧的 supervisor/daemon，按新脚本重新拉起。
+#    只看省电守卫自己的总开关：深睡暂停/关闭与它无关。
+PSG_SH="$MODDIR/bin/supervisor.sh"
+PSG_DATA=/data/adb/powersave_guard
+_psg_en=1
+if [ -f "$PSG_DATA/config.conf" ]; then
+  _psg_en=$(awk '
+    /^[[:space:]]*enable[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=/, "", v); sub(/#.*/, "", v)
+      gsub(/[[:space:]]/, "", v); print v; exit
+    }' "$PSG_DATA/config.conf" 2>/dev/null)
+fi
 pkill -f "modules/deep_sleep/bin/daemon.sh" 2>/dev/null
 pkill -f "modules/deep_sleep/bin/supervisor.sh" 2>/dev/null
-[ "$_old_psg" = "1" ] && say "旧版省电守卫已停止（纯深睡版不再包含它，系统省电模式保持当前状态）"
+if [ -f "$PSG_SH" ] && [ "$_psg_en" != "0" ]; then
+  mkdir -p "$PSG_DATA/state" "$PSG_DATA/log" 2>/dev/null
+  sleep 1
+  if [ -x /data/adb/ksu/bin/busybox ]; then
+    /data/adb/ksu/bin/busybox setsid sh "$PSG_SH" >/dev/null 2>&1 &
+  else
+    ( sh "$PSG_SH" >/dev/null 2>&1 & )
+  fi
+  say "省电守卫已按新版本启动"
+fi
 
 say "热安装完成：WebUI / action.sh 已生效，无需重启"
 exit 0

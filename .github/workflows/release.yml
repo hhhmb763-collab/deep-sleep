@@ -52,7 +52,7 @@ jobs:
             echo
             echo "下载下方 **deep-sleep-$TAG.zip**，在 KernelSU / Magisk / APatch 模块页「从本地安装」。"
             echo
-            echo "本版本只含深度睡眠，不修改 CPU/GPU 频率，不碰系统调度。"
+            echo "深度睡眠 + 省电守卫，不修改 CPU/GPU 频率，不碰系统调度。"
           } > release-notes.md
           cat release-notes.md
 
@@ -72,6 +72,7 @@ jobs:
             uninstall.sh \
             action.sh \
             scripts \
+            bin \
             webroot \
             README.md \
             LICENSE
