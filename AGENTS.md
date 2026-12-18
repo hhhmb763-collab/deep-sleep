@@ -85,6 +85,6 @@ bash src/test_deep_sleep.sh   # 深睡状态机台架（桩 dumpsys/settings）
 1. 升版：`module.prop` 的 `version` 与 `versionCode` 同步递增（如 V1.6.4 / 16004），README「当前版本」更新为本版说明。
 2. 提交到 `main`，提交信息写清本版变更；再打同名 tag（如 `v1.6.4`）并推送。
 3. GitHub Actions 自动打包 `deep-sleep-v<版本>.zip`、创建 Release、回写 `update.json`；发布包包含 `bin/` 与 `scripts/builtin_labels.txt`，不含 `src/`、`.github/`、`update.json`、本文件。
-4. **Release 说明只写当前版本的变更**，不写累计功能清单（workflow 已按上一 tag 到本 tag 的提交生成，勿改回全历史）。
+4. **Release 说明只写当前版本的变更，简洁明了**：提交正文写 3-5 条短条目，每条一行、只说关键变化，不写原因和实现细节；workflow 取正文条目生成说明，不写累计功能清单。
 5. 发布后核对：Actions 成功、Release 资产存在且含 `bin/`、`update.json` 版本已更新；仓库 About（描述/主页/topics）与功能一致，主页指向最新 Release。
 6. 纯文档改动只推 `main`，不打 tag、不发 Release。

@@ -45,7 +45,9 @@ jobs:
             echo
             PREV=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
             if [ -n "$PREV" ]; then RANGE="$PREV..$TAG"; else RANGE="$TAG"; fi
-            git log --no-merges --pretty=format:'- %s' "$RANGE" | grep -v '^- chore: update.json' | head -n 60
+            # 只取提交正文的短条目（每版 3-5 条关键变更），没有正文时退回标题。
+            NOTES=$(git log --no-merges --pretty=format:'%b' "$RANGE" | grep '^- ' | head -n 6)
+            if [ -n "$NOTES" ]; then echo "$NOTES"; else git log --no-merges --pretty=format:'- %s' "$RANGE" | grep -v '^- chore: update.json' | head -n 6; fi
             echo
             echo
             echo "---"
