@@ -292,7 +292,11 @@ ds_alarm_soon() {
     nows=$(now)
     timeout 3 dumpsys alarm 2>/dev/null | awk -v now="$nows" -v win="$ALARM_GUARD_SEC" '
         /Alarm\{/ {
-            if (tolower($0) !~ /alarmclock|deskclock|clock|calendar|reminder|todo|task/) next
+            # 只认 tag 段里的闹钟/日历/提醒：整行匹配会把日历同步、待办同步等
+            # 普通 alarm 也算成闹钟，整夜把深睡拦在门外。
+            if (!match($0, /tag=[^ ]*/)) next
+            tag = tolower(substr($0, RSTART, RLENGTH))
+            if (tag !~ /alarmclock|deskclock|clock|calendar|reminder/) next
             if (!match($0, /origWhen[ =][0-9]+/)) next
             s = substr($0, RSTART, RLENGTH)
             sub(/^origWhen[ =]/, "", s)
@@ -793,7 +797,8 @@ EOF
     ds_frozen=""
     ds_freeze_frozen=0
     ds_freeze_done=0
-    [ "$b" != "off" ] && [ "$b" != "none" ] && log_ds "冻结已还原（$b）"
+    # 冻结已移除：只有真解冻了旧账本里的进程才打这行，平时退出不刷。
+    [ -n "$led" ] && log_ds "旧冻结账本已还原（$b）"
 }
 
 # 启动/停止兜底：账本在就按账本解冻；只有自己的组在也要解冻清空。
@@ -1118,15 +1123,19 @@ ds_policy_migrate_v3() {
 # ============================ 进入 / 退出 =====================================
 
 ds_enter() {
-    local old_white pkg n=0 sms
+    local old_white pkg n=0 sms inst
     old_white=""
     ds_added=""
     ds_white_seen=""
+    # 未安装的包系统必然拒绝加白，提前跳过，免得每次进入都报未生效。
+    inst=",$( { pm list packages 2>/dev/null; pm list packages --user all 2>/dev/null; } \
+        | sed -n 's/^package://p' | tr -d '\r' | sort -u | tr '\n' ',')"
     # Doze 总闸关着就一个白名单都不动：白名单是"包级豁免"，加进去等于整包
     # 不受 Doze 限制，这本身就是一条耗电来源，得能单独关掉做对照。
     [ "$DS_DOZE_ENABLED" = "1" ] && old_white="$(ds_white_snapshot)"
     for pkg in $(echo "$DS_WHITE" | tr ',' ' '); do
         [ -n "$pkg" ] || continue
+        case "$inst" in *",$pkg,"*) ;; *) continue ;; esac
         n=$((n+1)); [ "$n" -gt "$MAX_WHITE" ] && break
         ds_white_seen="$ds_white_seen $pkg"
         ds_appops_boost "$pkg"
@@ -1141,6 +1150,7 @@ ds_enter() {
         # 代价是这台机上那个应用不受 Doze 限制 —— 和"只留 Doze"的取舍就是这个。
         for pkg in $(ds_push_pkg_list | tr ',' ' '); do
             [ -n "$pkg" ] || continue
+            case "$inst" in *",$pkg,"*) ;; *) continue ;; esac
             case " $ds_added " in *" $pkg "*) continue ;; esac
             ds_white_add "$pkg" "$old_white"
             ds_appops_boost "$pkg"
@@ -1171,6 +1181,7 @@ ds_enter() {
             _check="$(echo "$DS_WHITE" | tr ',' ' ') $(ds_push_pkg_list | tr ',' ' ') $ds_added"
             for pkg in $_check; do
                 [ -n "$pkg" ] || continue
+                case "$inst" in *",$pkg,"*) ;; *) continue ;; esac
                 case ",$_snapv," in *",$pkg,"*) ;; *) _miss="$_miss $pkg" ;; esac
             done
             _wm="$CONF_DIR/run/ds_white_miss"
@@ -1203,7 +1214,7 @@ ds_enter() {
     ds_cur_base="$(ds_wakes_collect)"
     ds_wakes_save
     ds_active=1
-    log_ds "已进入（保护 $n 个应用，冻结后端 $ds_freeze_backend）"
+    log_ds "已进入（保护 $n 个应用）"
 }
 
 ds_exit() {
