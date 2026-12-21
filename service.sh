@@ -186,6 +186,7 @@ psg_start() {
   psg_start
 
   ds_start
+  _up_n=0
   while true; do
     [ -f "$MODDIR/remove" ] && exit 0
     if [ -f "$MODDIR/disable" ]; then
@@ -196,6 +197,10 @@ psg_start() {
     fi
     [ ! -f "$PAUSE" ] && ds_start
     psg_start
+    _up_n=$((_up_n + 1))
+    if [ $((_up_n % 5)) -eq 0 ]; then
+      sh "$MODDIR/scripts/log_upload.sh" >/dev/null 2>&1 &
+    fi
     "$SLEEP" 60
   done
 ) &

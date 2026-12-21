@@ -698,6 +698,7 @@ footer{
       <div class="toolbar">
         <button class="btn mini on" id="log-auto">自动刷新</button>
         <button class="btn mini on" id="log-follow">跟随底部</button>
+        <button class="btn mini on" id="log-upload">上报日志中心</button>
         <button class="btn mini" id="log-refresh">刷新</button>
         <button class="btn mini danger" id="log-clear-one">清空当前</button>
         <button class="btn mini danger" id="log-clear-all">清空全部</button>
@@ -1211,6 +1212,15 @@ document.querySelectorAll('.logtabs button').forEach(b=>b.onclick=()=>{
   loadLog();
 });
 $('#log-refresh').onclick=loadLog;
+let logUpload=true;
+async function loadLogUpload(){try{logUpload=(await api('log_upload_get')).trim()!=='0';}catch(_){logUpload=true;}
+  document.getElementById('log-upload').classList.toggle('on',logUpload);}
+document.getElementById('log-upload').onclick=async()=>{
+  logUpload=!logUpload;
+  try{await api('log_upload_set',logUpload?'1':'0');}catch(_){}
+  document.getElementById('log-upload').classList.toggle('on',logUpload);
+  notice(logUpload?'日志上报：开（亮屏/充电时上报）':'日志上报：关');};
+loadLogUpload();
 // 清空日志要二次确认：3 秒内再点一次才执行，防误触。
 let clearArmed='';
 function clearLogs(src,btn){

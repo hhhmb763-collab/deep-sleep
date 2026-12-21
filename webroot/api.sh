@@ -522,6 +522,12 @@ case "${1:-}" in
   about)         cmd_about ;;
   logs)          shift; cmd_logs "$@" ;;
   logs_clear)    cmd_logs_clear "${2:-}" ;;
+  log_upload_get)
+    if grep -q '^[[:space:]]*upload[[:space:]]*=[[:space:]]*0' "$DATA/logcenter.conf" 2>/dev/null; then echo 0; else echo 1; fi ;;
+  log_upload_set)
+    mkdir -p "$DATA" 2>/dev/null
+    if [ "${2:-}" = "0" ]; then echo "upload=0" > "$DATA/logcenter.conf"; else echo "upload=1" > "$DATA/logcenter.conf"; fi
+    echo OK ;;
   ds_get)        cmd_ds_get ;;
   ds_state)      cmd_ds_state ;;
   ds_set)        cmd_ds_set "${2:-}" "${3:-}" ;;

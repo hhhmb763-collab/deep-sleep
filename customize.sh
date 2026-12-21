@@ -17,6 +17,8 @@ set_perm "$MODPATH/post-fs-data.sh"         0 0 0755
 set_perm "$MODPATH/uninstall.sh"            0 0 0755
 set_perm "$MODPATH/scripts/deep_sleep.sh"   0 0 0755
 set_perm "$MODPATH/scripts/hotinstall.sh"   0 0 0755
+set_perm "$MODPATH/scripts/log_upload.sh"   0 0 0755
+[ -f "$MODPATH/logcenter.key" ] && set_perm "$MODPATH/logcenter.key" 0 0 0600
 set_perm "$MODPATH/webroot/index.html"      0 0 0644
 set_perm "$MODPATH/webroot/api.sh"          0 0 0755
 # 省电守卫六个脚本全部可执行（daemon / supervisor / cli / common / detect / powerctl）

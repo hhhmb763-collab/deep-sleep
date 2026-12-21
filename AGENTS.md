@@ -2,7 +2,7 @@
 
 本仓库是 Android root 模块「深度睡眠 + 省电守卫」（id=`deep_sleep`，KernelSU / Magisk / APatch，arm64-v8a）。
 两个功能互不依赖、各自独立开关：深度睡眠管 Doze，省电守卫管系统省电模式开关。
-不修改 CPU/GPU 频率，不碰系统调度，不冻结、不杀进程、不注入、不 Hook、不联网。
+不修改 CPU/GPU 频率，不碰系统调度，不冻结、不杀进程、不注入、不 Hook。唯一联网是日志上报日志中心（log.700370.xyz），只在亮屏/充电时发，熄屏未充电绝不唤醒网络。
 
 ## 红线（不要违反）
 
@@ -30,6 +30,7 @@ uninstall.sh             卸载还原（Doze/白名单/appops 账本、省电模
 action.sh                音量键菜单（8 项，改动项二次确认）
 scripts/deep_sleep.sh    深睡守护（Doze 收口、豁免、唤醒榜、闹钟守卫）
 scripts/hotinstall.sh    KernelSU 热安装（同时重启两个守护，各查各的开关）
+scripts/log_upload.sh    三路日志上报日志中心（亮屏/充电才发，密钥构建注入不进仓库，WebUI 可关）
 scripts/builtin_white.txt   内置永久豁免清单（一行包名，# 后中文名）
 scripts/builtin_labels.txt  系统应用中文名兜底（只影响 WebUI 显示/搜索）
 bin/common.sh            省电守卫公共函数、配置/名单解析、pid 身份校验
