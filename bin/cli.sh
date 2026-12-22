@@ -157,6 +157,7 @@ cmd_status() {
     echo "target_list=$_list"
     echo "enable=$PSG_ENABLED"
     echo "charge_off=$CHARGE_OFF"
+    echo "list_detect=$LIST_DETECT"
     echo "charging=$_chg"
     echo "mode=$_r_mode"
     echo "updated=$_r_updated"
@@ -235,12 +236,12 @@ cmd_set() {
             fi
             return 0
             ;;
-        charge_off)
+        charge_off|list_detect)
             case "$2" in
                 0|1) ;;
                 *) echo "err=bad_value"; return 2 ;;
             esac
-            set_kv charge_off "$2"
+            set_kv "$1" "$2"
             psg_kick
             echo "ok=set"
             return 0

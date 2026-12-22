@@ -110,6 +110,7 @@ psg_kick() {
 psg_cfg_load() {
     PSG_ENABLED=1
     CHARGE_OFF=1
+    LIST_DETECT=1
     [ -f "$CONF_FILE" ] || return 0
     while IFS= read -r _psg_l; do
         # 容忍键和等号周围的空白：手改成 enable = 0 也必须真的关掉。
@@ -122,6 +123,7 @@ psg_cfg_load() {
         case "$_psg_k" in
             enable)     case "$_psg_v" in 0|1) PSG_ENABLED=$_psg_v ;; esac ;;
             charge_off) case "$_psg_v" in 0|1) CHARGE_OFF=$_psg_v ;; esac ;;
+            list_detect) case "$_psg_v" in 0|1) LIST_DETECT=$_psg_v ;; esac ;;
         esac
     done < "$CONF_FILE"
     return 0

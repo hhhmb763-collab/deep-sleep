@@ -150,7 +150,7 @@ evaluate() {
     _now=$PSG_NOW
 
     # 两条规则都没启用：完全不介入
-    if [ -z "$TARGETS" ] && [ "$CHARGE_OFF" != "1" ]; then
+    if { [ -z "$TARGETS" ] || [ "$LIST_DETECT" != "1" ]; } && [ "$CHARGE_OFF" != "1" ]; then
         if [ "$SCENE" != "empty" ] || [ -n "$SCENE_PKG" ]; then
             # 之前是我们把省电关掉的，现在不接管了 -> 交回开启状态
             case "$SCENE" in
@@ -165,7 +165,7 @@ evaluate() {
             HIT_MAP=""
             HIT_PIDS=""
             HIT_PKGS=""
-            psg_log "名单为空且充电规则关闭，不介入省电模式"
+            psg_log "名单检测关闭或名单为空且充电规则关闭，不介入省电模式"
             write_runtime
         fi
         return 0
@@ -177,6 +177,8 @@ evaluate() {
     # 充电优先级最高：接着充电器就保持省电关闭，此时不再看名单
     if [ "$CHARGE_OFF" = "1" ] && psg_is_charging; then
         _hold="charging"
+    elif [ "$LIST_DETECT" != "1" ]; then
+        : # 名单检测开关关着：不看名单软件，只剩充电规则
     elif psg_pids_alive && [ "$SCAN_SKIPS" -lt 4 ]; then
         # 上次扫到的进程都还活着（kill -0，约 0.6ms），省掉一次 ~45ms 的全量扫描；
         # 最多连续跳过 4 次就强制重扫一次，避免 pid 被复用时误判为仍在运行
@@ -241,7 +243,7 @@ fi
 
 trap cleanup TERM INT HUP
 
-psg_log "守护启动 pid=$$ 模式=${LOG_MODE} 目标=${TARGETS:-无} 充电规则=${CHARGE_OFF} 电量=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)%"
+psg_log "守护启动 pid=$$ 模式=${LOG_MODE} 目标=${TARGETS:-无} 充电规则=${CHARGE_OFF} 名单检测=${LIST_DETECT} 电量=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)%"
 evaluate
 write_runtime
 psg_now
@@ -324,6 +326,7 @@ while :; do
 
     _psg_prev_en=$PSG_ENABLED
     _psg_prev=$CHARGE_OFF
+    _psg_prev_ld=$LIST_DETECT
     psg_cfg_load
     # 用户在 WebUI 关掉了总开关：先把手里的省电模式交回系统，再退出。
     if [ "$_psg_prev_en" = "1" ] && [ "$PSG_ENABLED" != "1" ]; then
@@ -342,6 +345,11 @@ while :; do
     fi
     if [ "$_psg_prev" != "$CHARGE_OFF" ]; then
         psg_log "配置已更新 充电规则=${CHARGE_OFF}"
+        SAVER_CACHE=-1
+        _need=1
+    fi
+    if [ "$_psg_prev_ld" != "$LIST_DETECT" ]; then
+        psg_log "配置已更新 名单检测=${LIST_DETECT}"
         SAVER_CACHE=-1
         _need=1
     fi

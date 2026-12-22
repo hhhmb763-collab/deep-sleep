@@ -654,6 +654,10 @@ footer{
         <label class="sw"><input type="checkbox" id="psg-enable"><i></i></label>
       </div>
       <div class="row">
+        <div class="label"><b>名单软件检测</b><span>检测到名单软件运行时关闭省电模式，全部退出后恢复</span></div>
+        <label class="sw"><input type="checkbox" id="psg-list-switch"><i></i></label>
+      </div>
+      <div class="row">
         <div class="label"><b>充电时关闭省电模式</b><span>插电自动关闭，拔掉后恢复；优先级高于名单</span></div>
         <label class="sw"><input type="checkbox" id="psg-switch"><i></i></label>
       </div>
@@ -987,6 +991,7 @@ function renderPSG(s,runs){
   if(!psgBusy){
     $('#psg-enable').checked=en;
     $('#psg-switch').checked=s.charge_off==='1';
+    $('#psg-list-switch').checked=s.list_detect!=='0';
   }
   $('#psg-offhint').hidden=en;
   $('#psg-saver').textContent=s.saver==='1'?'已开启':s.saver==='0'?'已关闭':'未知';
@@ -1024,6 +1029,14 @@ $('#psg-enable').onchange=async e=>{
     await api('psg_set','enable',v);
     notice(v==='1'?'已开启省电守卫':'已关闭省电守卫');
   }catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
+  psgBusy=false;
+  await loadPSG();
+};
+$('#psg-list-switch').onchange=async e=>{
+  const v=e.target.checked?'1':'0';
+  psgBusy=true;
+  try{await api('psg_set','list_detect',v);notice(v==='1'?'名单软件检测：开':'名单软件检测：关');}
+  catch(err){e.target.checked=!e.target.checked;notice(err.message,'var(--err)');}
   psgBusy=false;
   await loadPSG();
 };
