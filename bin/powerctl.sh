@@ -21,20 +21,26 @@ psg_saver_get() {
 }
 
 # $1=1/0，成功返回 0
+# 切换失败重试两轮（间隔 1 秒）：停用/退出交回省电时守护马上退出，
+# 没有下一轮评估兜底，系统一时没生效就会一直留着关。成功路径不增加开销。
 psg_saver_set() {
     _psg_want=$1
     psg_saver_get
     [ "$SAVER_NOW" = "$_psg_want" ] && return 0
 
-    cmd power set-mode "$_psg_want" >/dev/null 2>&1
-    psg_saver_get
-    [ "$SAVER_NOW" = "$_psg_want" ] && return 0
+    _psg_try=0
+    while [ "$_psg_try" -lt 3 ]; do
+        [ "$_psg_try" -gt 0 ] && sleep 1
+        cmd power set-mode "$_psg_want" >/dev/null 2>&1
+        psg_saver_get
+        [ "$SAVER_NOW" = "$_psg_want" ] && return 0
 
-    settings put global low_power "$_psg_want" >/dev/null 2>&1
-    psg_saver_get
-    if [ "$SAVER_NOW" != "$_psg_want" ]; then
-        psg_log "警告：切换省电模式到 $_psg_want 失败"
-        return 1
-    fi
-    return 0
+        settings put global low_power "$_psg_want" >/dev/null 2>&1
+        psg_saver_get
+        [ "$SAVER_NOW" = "$_psg_want" ] && return 0
+        _psg_try=$(( _psg_try + 1 ))
+    done
+
+    psg_log "警告：切换省电模式到 $_psg_want 失败"
+    return 1
 }
